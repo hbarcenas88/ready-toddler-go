@@ -41,8 +41,8 @@ test("Spanish and English dictionaries keep exact key parity", () => {
   const esKeys = Object.keys(dictionaries.es).sort();
   const enKeys = Object.keys(dictionaries.en).sort();
 
-  assert.equal(esKeys.length, 175);
-  assert.equal(enKeys.length, 175);
+  assert.equal(esKeys.length, 176);
+  assert.equal(enKeys.length, 176);
   assert.deepEqual(esKeys, enKeys);
 });
 

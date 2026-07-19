@@ -43,7 +43,7 @@ export function startTimer(timerInput) {
     endsAt: now + durationSeconds * 1000,
     status: TIMER_STATUS.running,
     completedReason: null,
-    screenLocked: false
+    presentationMode: false
   };
 
   state.data.activeTimer = activeTimer;
@@ -144,7 +144,7 @@ export function restartTimer() {
   timer.endsAt = now + timer.durationSeconds * 1000;
   timer.status = TIMER_STATUS.running;
   timer.completedReason = null;
-  timer.screenLocked = false;
+  timer.presentationMode = false;
   resetTimerAudioFlags(timer.id);
   if (!saveAndRefresh()) return;
   requestWakeLock(state.data.settings.keepScreenAwake);
@@ -175,7 +175,7 @@ export function completeTimer(reason = HISTORY_REASONS.early) {
   timer.status = TIMER_STATUS.completed;
   timer.completedReason = reason;
   timer.pausedAt = null;
-  timer.screenLocked = false;
+  timer.presentationMode = false;
   addHistory(state.data, timer, reason);
   if (!persistCurrentData()) {
     stopTicker();
@@ -215,11 +215,20 @@ export function initializeTimerRuntime() {
   recalculateTimer();
 }
 
-export function setScreenLocked(locked) {
+export function enterPresentationMode() {
   const state = getState();
-  if (!state.data.activeTimer) return;
-  state.data.activeTimer.screenLocked = locked;
-  saveAndRefresh();
+  const timer = state.data.activeTimer;
+  if (!timer || timer.status === TIMER_STATUS.completed) return false;
+  timer.presentationMode = true;
+  return saveAndRefresh();
+}
+
+export function exitPresentationMode() {
+  const state = getState();
+  const timer = state.data.activeTimer;
+  if (!timer) return false;
+  timer.presentationMode = false;
+  return saveAndRefresh();
 }
 
 function saveAndRefresh() {

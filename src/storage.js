@@ -6,13 +6,15 @@ import {
   normalizeData,
   validateImportCandidate
 } from "./dataSchema.js";
+import { migrateDataToCurrent } from "./dataMigrations.js";
 
 export const DATA_LOAD_STATUS = Object.freeze({
   empty: "empty",
   current: "current",
   corrupt: "corrupt",
   unsafeData: "unsafe-data",
-  unsupportedVersion: "unsupported-version"
+  unsupportedVersion: "unsupported-version",
+  migrationFailed: "migration-failed"
 });
 
 export function loadData() {
@@ -31,34 +33,72 @@ export function loadDataWithStatus() {
     };
   }
 
+  let parsed;
   try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || parsed.dataVersion !== STORAGE.dataVersion) {
-      return {
-        data: createDefaultData(language),
-        status: DATA_LOAD_STATUS.unsupportedVersion,
-        sourceDataVersion: parsed?.dataVersion ?? null
-      };
-    }
-    if (!isWithinPersistedSafetyLimits(parsed)) {
-      return {
-        data: createDefaultData(language),
-        status: DATA_LOAD_STATUS.unsafeData,
-        sourceDataVersion: parsed.dataVersion
-      };
-    }
-    return {
-      data: normalizeData(parsed, language),
-      status: DATA_LOAD_STATUS.current,
-      sourceDataVersion: parsed.dataVersion
-    };
+    parsed = JSON.parse(raw);
   } catch {
-    return {
-      data: createDefaultData(language),
-      status: DATA_LOAD_STATUS.corrupt,
-      sourceDataVersion: null
-    };
+    return recoveryResult(language, DATA_LOAD_STATUS.corrupt, null);
   }
+
+  const sourceDataVersion = parsed?.dataVersion ?? null;
+  if (!isWithinPersistedSafetyLimits(parsed)) {
+    return recoveryResult(
+      language,
+      DATA_LOAD_STATUS.unsafeData,
+      sourceDataVersion
+    );
+  }
+  const migration = migrateDataToCurrent(parsed);
+  if (!migration) {
+    return recoveryResult(
+      language,
+      DATA_LOAD_STATUS.unsupportedVersion,
+      sourceDataVersion
+    );
+  }
+
+  let normalized;
+  try {
+    normalized = normalizeData(migration.data, language);
+  } catch {
+    return recoveryResult(language, DATA_LOAD_STATUS.corrupt, sourceDataVersion);
+  }
+
+  if (migration.migrated) {
+    try {
+      writeData(normalized);
+    } catch {
+      return recoveryResult(
+        language,
+        DATA_LOAD_STATUS.migrationFailed,
+        sourceDataVersion
+      );
+    }
+  }
+
+  return {
+    data: normalized,
+    status: DATA_LOAD_STATUS.current,
+    sourceDataVersion
+  };
+}
+
+export function prepareImport(candidate) {
+  const migration = migrateDataToCurrent(candidate);
+  if (!migration || !validateImportCandidate(migration.data)) return null;
+  return migration.data;
+}
+
+export function validateImport(candidate) {
+  return prepareImport(candidate) !== null;
+}
+
+function recoveryResult(language, status, sourceDataVersion) {
+  return {
+    data: createDefaultData(language),
+    status,
+    sourceDataVersion
+  };
 }
 
 export function saveData(data) {
@@ -138,10 +178,6 @@ export function exportData(data) {
     history: normalized.history,
     onboardingCompleted: normalized.onboardingCompleted
   };
-}
-
-export function validateImport(candidate) {
-  return validateImportCandidate(candidate);
 }
 
 function canOverwriteStoredData() {

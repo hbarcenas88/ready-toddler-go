@@ -34,28 +34,37 @@ import {
 import {
   addOneMinute,
   completeTimer,
+  enterPresentationMode,
+  exitPresentationMode,
   finishAndGoHome,
   pauseTimer,
   restartTimer,
   resumeTimer,
-  setScreenLocked,
   startTimer
 } from "./timerEngine.js";
 import {
+  DATA_LOAD_STATUS,
   exportData,
   getAppStorageSummary,
   getStoredRawData,
   hasLegacyStorageKey,
+  prepareImport,
   replaceData,
   removeLegacyStorageKey,
   resetData,
-  restoreOriginalActivities,
-  validateImport
+  restoreOriginalActivities
 } from "./storage.js";
 import { clearAppCaches } from "./pwa.js";
 
 let eventsBound = false;
 let unlockTimer = null;
+
+const STORAGE_RECOVERY_MESSAGE_KEYS = Object.freeze({
+  [DATA_LOAD_STATUS.unsupportedVersion]: "storageRecoveryUnsupported",
+  [DATA_LOAD_STATUS.unsafeData]: "storageRecoveryUnsafe",
+  [DATA_LOAD_STATUS.migrationFailed]: "storageRecoveryMigrationFailed",
+  [DATA_LOAD_STATUS.corrupt]: "storageRecoveryCorrupt"
+});
 
 export function renderApp() {
   const root = document.getElementById("app");
@@ -82,11 +91,8 @@ export function renderApp() {
 
 function renderStorageRecovery(state) {
   if (!state.storageRecovery) return "";
-  const messageKey = state.storageRecovery.status === "unsupported-version"
-    ? "storageRecoveryUnsupported"
-    : state.storageRecovery.status === "unsafe-data"
-      ? "storageRecoveryUnsafe"
-      : "storageRecoveryCorrupt";
+  const messageKey = STORAGE_RECOVERY_MESSAGE_KEYS[state.storageRecovery.status]
+    || "storageRecoveryCorrupt";
   return `
     <aside class="storage-recovery" role="alert">
       <div>
@@ -640,7 +646,7 @@ function renderPinCheckModal(section) {
 
 function renderLockOverlay(state) {
   const timer = state.data.activeTimer;
-  if (!timer?.screenLocked || timer.status === TIMER_STATUS.completed) return "";
+  if (!timer?.presentationMode || timer.status === TIMER_STATUS.completed) return "";
   return `<div class="lock-overlay"><div class="lock-panel"><div class="celebration" aria-hidden="true">🔒</div><h2 class="section-title">${t("locked")}</h2><p>${t("holdToUnlock")}</p><button class="primary-button" type="button" data-action="hold-unlock">${t("unlock")}</button></div></div>`;
 }
 
@@ -696,7 +702,7 @@ function handleClick(event) {
   if (action === "complete-timer") completeTimer(HISTORY_REASONS.early);
   if (action === "finish-countdown") completeTimer(HISTORY_REASONS.early);
   if (action === "timer-home") finishAndGoHome();
-  if (action === "lock-timer") setScreenLocked(true);
+  if (action === "lock-timer") enterPresentationMode();
   if (action === "unlock-section") setModal({ type: "pinCheck", section: button.dataset.section });
   if (action === "open-pin-setup") setModal({ type: "pinSetup" });
   if (action === "export-data") exportCurrentData();
@@ -768,7 +774,7 @@ function handlePressStart(event) {
   if (!event.target.closest("[data-action='hold-unlock']")) return;
   handlePressEnd();
   unlockTimer = window.setTimeout(() => {
-    setScreenLocked(false);
+    exitPresentationMode();
     unlockTimer = null;
   }, PIN.unlockHoldMs);
 }
@@ -994,9 +1000,10 @@ async function importFromFile(file) {
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    if (!validateImport(parsed)) throw new Error("invalid");
+    const prepared = prepareImport(parsed);
+    if (!prepared) throw new Error("invalid");
     if (!window.confirm(t("importConfirm"))) return;
-    const data = replaceData({ ...parsed, activeTimer: null });
+    const data = replaceData({ ...prepared, activeTimer: null });
     acceptExplicitReplacement(data);
     setToast(t("importOk"));
   } catch {

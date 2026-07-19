@@ -17,6 +17,7 @@ import {
   getStoredRawData,
   loadData,
   loadDataWithStatus,
+  prepareImport,
   replaceData,
   resetData,
   saveData,
@@ -42,7 +43,7 @@ function countdownTimer(overrides = {}) {
     endsAt: startedAt + durationSeconds * 1000,
     status: TIMER_STATUS.running,
     completedReason: null,
-    screenLocked: false,
+    presentationMode: false,
     ...overrides
   };
 }
@@ -153,6 +154,82 @@ test("load exposes an unsupported-version recovery status without rewriting stor
   assert.equal(result.sourceDataVersion, STORAGE.dataVersion + 1);
   assert.equal(result.data.dataVersion, STORAGE.dataVersion);
   assert.equal(storage.getItem(STORAGE.key), futureRaw);
+});
+
+test("v1 storage migrates once and preserves a protected active timer", () => {
+  const legacy = createDefaultData("en");
+  legacy.dataVersion = 1;
+  legacy.activeTimer = countdownTimer({ screenLocked: true });
+  delete legacy.activeTimer.presentationMode;
+  const raw = JSON.stringify(legacy);
+  const { storage } = installMinimalBrowserEnvironment({
+    [STORAGE.key]: raw,
+    "other-app:key": "KEEP"
+  });
+
+  const result = loadDataWithStatus();
+  const stored = JSON.parse(storage.getItem(STORAGE.key));
+
+  assert.equal(result.status, DATA_LOAD_STATUS.current);
+  assert.equal(result.sourceDataVersion, 1);
+  assert.equal(result.data.dataVersion, 2);
+  assert.equal(result.data.activeTimer.presentationMode, true);
+  assert.equal(Object.hasOwn(result.data.activeTimer, "screenLocked"), false);
+  assert.equal(stored.dataVersion, 2);
+  assert.equal(stored.activeTimer.presentationMode, true);
+  assert.equal(storage.getItem("other-app:key"), "KEEP");
+});
+
+test("a failed v1 migration write preserves the raw value", () => {
+  const legacy = createDefaultData("en");
+  legacy.dataVersion = 1;
+  const raw = JSON.stringify(legacy);
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: raw });
+  const originalSetItem = storage.setItem.bind(storage);
+  storage.setItem = (key, value) => {
+    if (key === STORAGE.key) throw new Error("quota");
+    originalSetItem(key, value);
+  };
+
+  const result = loadDataWithStatus();
+
+  assert.equal(result.status, DATA_LOAD_STATUS.migrationFailed);
+  assert.equal(result.sourceDataVersion, 1);
+  assert.equal(storage.getItem(STORAGE.key), raw);
+  assert.equal(saveData(result.data), false);
+});
+
+test("unsafe v1 data is quarantined before any migration write", () => {
+  const legacy = createDefaultData("en");
+  legacy.dataVersion = 1;
+  legacy.profiles[0].name = "x".repeat(DATA_LIMITS.persistedTextLength + 1);
+  const raw = JSON.stringify(legacy);
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: raw });
+
+  const result = loadDataWithStatus();
+
+  assert.equal(result.status, DATA_LOAD_STATUS.unsafeData);
+  assert.equal(result.sourceDataVersion, 1);
+  assert.equal(storage.getItem(STORAGE.key), raw);
+});
+
+test("a valid v1 export is prepared as v2 before import", () => {
+  const legacyExport = exportData(createDefaultData("en"));
+  legacyExport.dataVersion = 1;
+
+  const prepared = prepareImport(legacyExport);
+
+  assert.equal(prepared.dataVersion, STORAGE.dataVersion);
+  assert.equal(validateImport(legacyExport), true);
+});
+
+test("v1 imports cannot smuggle an active timer", () => {
+  const legacyExport = exportData(createDefaultData("en"));
+  legacyExport.dataVersion = 1;
+  legacyExport.activeTimer = countdownTimer({ screenLocked: true });
+
+  assert.equal(prepareImport(legacyExport), null);
+  assert.equal(validateImport(legacyExport), false);
 });
 
 test("corrupt JSON remains intact until an explicit replacement", () => {
@@ -273,7 +350,7 @@ test("malformed active timers are isolated while valid timers survive", () => {
     endsAt: now + 60_000,
     status: TIMER_STATUS.running,
     completedReason: null,
-    screenLocked: false
+    presentationMode: false
   };
 
   const normalized = replaceData(validData);

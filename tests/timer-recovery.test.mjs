@@ -66,7 +66,7 @@ test("an expired restored timer completes and records history exactly once", () 
     endsAt: now - 5_000,
     status: TIMER_STATUS.running,
     completedReason: null,
-    screenLocked: false
+    presentationMode: false
   };
 
   setData(data);
@@ -127,7 +127,7 @@ test("plus one minute never exceeds the persisted active-timer duration", () => 
     endsAt: startedAt + durationSeconds * 1000,
     status: TIMER_STATUS.running,
     completedReason: null,
-    screenLocked: false
+    presentationMode: false
   };
   setData(data);
 
@@ -165,7 +165,7 @@ test("pausing at or after the deadline completes instead of persisting an invali
     endsAt: now,
     status: TIMER_STATUS.running,
     completedReason: null,
-    screenLocked: false
+    presentationMode: false
   };
   setData(data);
   const originalNow = Date.now;
@@ -202,7 +202,7 @@ test("resuming never applies a negative pause interval when the clock moves back
     endsAt: now + 50_000,
     status: TIMER_STATUS.paused,
     completedReason: null,
-    screenLocked: false
+    presentationMode: false
   };
   setData(data);
   const originalNow = Date.now;

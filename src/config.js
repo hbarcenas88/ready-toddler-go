@@ -9,7 +9,7 @@ export const STORAGE = {
   appStoragePrefix: "rtg:",
   key: "rtg:app:v1",
   legacyKey: "readyToddlerGo.v1",
-  dataVersion: 1,
+  dataVersion: 2,
   historyLimit: 50
 };
 

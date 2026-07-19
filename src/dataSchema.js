@@ -348,7 +348,7 @@ function normalizeActiveTimer(value, activityIds) {
     endsAt,
     status,
     completedReason,
-    screenLocked: booleanValue(value.screenLocked, false)
+    presentationMode: booleanValue(value.presentationMode, false)
   };
 }
 

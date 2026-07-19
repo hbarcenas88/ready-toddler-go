@@ -12,6 +12,7 @@ const PWA_CACHE = {
     "./src/app.js",
     "./src/config.js",
     "./src/dataSchema.js",
+    "./src/dataMigrations.js",
     "./src/html.js",
     "./src/persistence.js",
     "./src/state.js",
