@@ -242,6 +242,21 @@ test("corrupt JSON remains intact until an explicit replacement", () => {
   assert.equal(storage.getItem(STORAGE.key), corruptRaw);
 });
 
+test("deeply nested persisted JSON recovers without rewriting the raw value", () => {
+  const depth = 6_000;
+  const raw = `{"dataVersion":${STORAGE.dataVersion},"nested":${"{\"nested\":".repeat(depth)}0${"}".repeat(depth)}}`;
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: raw });
+
+  let result;
+  assert.doesNotThrow(() => {
+    result = loadDataWithStatus();
+  });
+
+  assert.equal(result.status, DATA_LOAD_STATUS.corrupt);
+  assert.equal(result.sourceDataVersion, STORAGE.dataVersion);
+  assert.equal(storage.getItem(STORAGE.key), raw);
+});
+
 test("an existing empty storage value is corrupt data and is never overwritten", () => {
   const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: "" });
 

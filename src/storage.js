@@ -41,7 +41,13 @@ export function loadDataWithStatus() {
   }
 
   const sourceDataVersion = parsed?.dataVersion ?? null;
-  if (!isWithinPersistedSafetyLimits(parsed)) {
+  let isSafe;
+  try {
+    isSafe = isWithinPersistedSafetyLimits(parsed);
+  } catch {
+    return recoveryResult(language, DATA_LOAD_STATUS.corrupt, sourceDataVersion);
+  }
+  if (!isSafe) {
     return recoveryResult(
       language,
       DATA_LOAD_STATUS.unsafeData,
