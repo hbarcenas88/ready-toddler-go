@@ -43,9 +43,20 @@ test("Spanish and English dictionaries keep exact key parity", () => {
   const esKeys = Object.keys(dictionaries.es).sort();
   const enKeys = Object.keys(dictionaries.en).sort();
 
-  assert.equal(esKeys.length, 176);
-  assert.equal(enKeys.length, 176);
+  assert.equal(esKeys.length, 179);
+  assert.equal(enKeys.length, 179);
   assert.deepEqual(esKeys, enKeys);
+});
+
+test("legacy screenLocked exists only inside the v1 migration", () => {
+  const migrationSource = readProjectFile("src/dataMigrations.js");
+  const runtimeSource = readdirSync(new URL("../src/", import.meta.url))
+    .filter((name) => name.endsWith(".js") && name !== "dataMigrations.js")
+    .map((name) => readProjectFile("src/" + name))
+    .join("\n");
+
+  assert.equal(countOccurrences(runtimeSource, "screenLocked"), 0);
+  assert.match(migrationSource, /screenLocked/);
 });
 
 test("runtime asset registry matches the service worker cache", () => {

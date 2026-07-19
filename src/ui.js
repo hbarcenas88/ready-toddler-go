@@ -8,6 +8,7 @@ import {
   DATA_LIMITS,
   HISTORY_REASONS,
   PIN,
+  PRESENTATION_MODE,
   SOUND,
   TIMER_LIMITS,
   TIMER_STATUS,
@@ -19,6 +20,10 @@ import { isEditableText } from "./dataSchema.js";
 import { escapeAttribute, escapeHtml } from "./html.js";
 import { getActiveLanguage, setActiveLanguage, t } from "./i18n.js";
 import { acceptExplicitReplacement, persistCurrentData } from "./persistence.js";
+import {
+  getPresentationModeController,
+  resetPresentationModeSession
+} from "./presentationMode.js";
 import { DEFAULT_JOURNEY_ID, JOURNEYS, ORIGINAL_ACTIVITIES } from "./seedData.js";
 import {
   clearProtectedUnlocks,
@@ -57,7 +62,9 @@ import {
 import { clearAppCaches } from "./pwa.js";
 
 let eventsBound = false;
-let unlockTimer = null;
+const presentationRenderSignatures = new WeakMap();
+const presentationEventRoots = new WeakSet();
+let globalPresentationEventsBound = false;
 
 const STORAGE_RECOVERY_MESSAGE_KEYS = Object.freeze({
   [DATA_LOAD_STATUS.unsupportedVersion]: "storageRecoveryUnsupported",
@@ -85,8 +92,8 @@ export function renderApp() {
     ${state.bottomSheetOpen ? renderBottomSheet() : ""}
     ${state.modal ? renderModal(state.modal) : ""}
     ${state.toast ? `<div class="toast" role="status">${escapeHtml(state.toast)}</div>` : ""}
-    ${renderLockOverlay(state)}
   `;
+  renderPresentationLayer(state);
 }
 
 function renderStorageRecovery(state) {
@@ -291,16 +298,21 @@ function renderTimerScreen(state) {
   const isCountdown = timer.type === TIMER_TYPES.countdown;
   const title = timer.name || timer.label || t("quickCountdown");
   const isCompleted = timer.status === TIMER_STATUS.completed;
+  const presentationActive = timer.presentationMode && !isCompleted;
 
   return `
-    <main class="timer-screen">
+    <main class="timer-screen${presentationActive ? " is-presentation-mode" : ""}">
       <section class="card grid">
         <p class="eyebrow">${isCountdown ? t("quickCountdown") : t("activities")}</p>
         <h1 class="section-title">${escapeHtml(title)}</h1>
         ${isCompleted ? renderCompletedVisual(timer) : renderTimerVisual(timer, activity, runtime, emoji)}
         ${state.data.settings.showCountdownNumbers || !isCountdown ? `<div class="time-display">${formatTime(runtime.remainingSeconds)}</div>` : ""}
         <p>${escapeHtml(isCountdown ? (runtime.remainingSeconds <= 60 ? t("almostDone") : t("calmCountdown")) : t(activity?.phraseKey || "calmCountdown"))}</p>
-        ${isCompleted ? renderTimerDone(timer, activity) : renderTimerControls(timer)}
+        ${isCompleted
+          ? renderTimerDone(timer, activity)
+          : presentationActive
+            ? ""
+            : renderTimerControls(timer)}
       </section>
     </main>
   `;
@@ -407,18 +419,140 @@ function percentValue(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function renderTimerControls(timer) {
+function renderTimerActionButtons(timer) {
   const isPaused = timer.status === TIMER_STATUS.paused;
+  const pauseAction = isPaused ? "resume-timer" : "pause-timer";
+  const pauseLabel = isPaused ? t("resume") : t("pause");
+  const finishAction = timer.type === TIMER_TYPES.activity
+    ? "complete-timer"
+    : "finish-countdown";
+  const finishLabel = timer.type === TIMER_TYPES.activity
+    ? t("completeActivity")
+    : t("finishNow");
+  return [
+    '<button class="secondary-button" type="button" data-focus-key="pause-resume" data-action="' + pauseAction + '">' + pauseLabel + "</button>",
+    '<button class="secondary-button" type="button" data-action="add-minute">' + t("addMinute") + "</button>",
+    '<button class="secondary-button" type="button" data-action="restart-timer">' + t("restart") + "</button>",
+    '<button class="primary-button" type="button" data-action="' + finishAction + '">' + finishLabel + "</button>"
+  ].join("");
+}
+
+function renderTimerControls(timer) {
+  return [
+    '<div class="action-row">',
+    renderTimerActionButtons(timer),
+    '<button class="ghost-button" type="button" data-action="enter-presentation-mode">' + t("showChild") + "</button>",
+    '<button class="ghost-button" type="button" data-action="timer-home">' + t("backHome") + "</button>",
+    "</div>"
+  ].join("");
+}
+
+export function renderPresentationControlsMarkup(state) {
+  const timer = state.data?.activeTimer;
+  const protectedTimer = state.screen === APP_SCREENS.timer
+    && timer?.presentationMode
+    && timer.status !== TIMER_STATUS.completed;
+  if (!protectedTimer) return "";
+
+  if (!state.presentationControlsVisible) {
+    return `
+      <section class="presentation-dock is-protected" data-presentation-state="protected">
+        <p class="visually-hidden" role="status">${escapeHtml(t("presentationProtected"))}</p>
+        <button
+          class="presentation-shield"
+          type="button"
+          data-action="hold-presentation-controls"
+          data-presentation-hold
+          aria-describedby="presentation-hold-help"
+          style="--presentation-hold-duration:${PRESENTATION_MODE.holdMs}ms"
+        >
+          <span class="presentation-shield-content">
+            <span aria-hidden="true">🛡️</span>
+            <span>${escapeHtml(t("presentationProtected"))}</span>
+          </span>
+        </button>
+        <span id="presentation-hold-help" class="visually-hidden">${escapeHtml(t("holdToRevealControls"))}</span>
+      </section>
+    `;
+  }
+
   return `
-    <div class="action-row">
-      <button class="secondary-button" type="button" data-action="${isPaused ? "resume-timer" : "pause-timer"}">${isPaused ? t("resume") : t("pause")}</button>
-      <button class="secondary-button" type="button" data-action="add-minute">${t("addMinute")}</button>
-      <button class="secondary-button" type="button" data-action="restart-timer">${t("restart")}</button>
-      <button class="primary-button" type="button" data-action="${timer.type === TIMER_TYPES.activity ? "complete-timer" : "finish-countdown"}">${timer.type === TIMER_TYPES.activity ? t("completeActivity") : t("finishNow")}</button>
-      <button class="ghost-button" type="button" data-action="lock-timer">${t("lockScreen")}</button>
-      <button class="ghost-button" type="button" data-action="timer-home">${t("backHome")}</button>
-    </div>
+    <section
+      class="presentation-dock presentation-band"
+      data-presentation-state="revealed"
+      role="region"
+      aria-label="${escapeAttribute(t("presentationControlsLabel"))}"
+    >
+      <div class="presentation-action-grid">
+        ${renderTimerActionButtons(timer)}
+        <button class="ghost-button" type="button" data-action="timer-home">${t("backHome")}</button>
+        <button class="ghost-button" type="button" data-action="hide-presentation-controls">${t("hideControls")}</button>
+        <button class="ghost-button" type="button" data-action="exit-presentation-mode">${t("exitPresentationMode")}</button>
+      </div>
+    </section>
   `;
+}
+
+function presentationViewState(state) {
+  const timer = state.data?.activeTimer;
+  if (
+    state.screen !== APP_SCREENS.timer
+    || !timer?.presentationMode
+    || timer.status === TIMER_STATUS.completed
+  ) return "hidden";
+  return state.presentationControlsVisible ? "revealed" : "protected";
+}
+
+function presentationSignature(state) {
+  const timer = state.data?.activeTimer;
+  return [
+    getActiveLanguage(),
+    timer?.id || "none",
+    timer?.status || "idle",
+    presentationViewState(state)
+  ].join("|");
+}
+
+function renderPresentationLayer(state) {
+  const root = document.getElementById("presentation-controls");
+  if (!root) return;
+  bindPresentationEvents(root);
+  const signature = presentationSignature(state);
+  if (presentationRenderSignatures.get(root) === signature) return;
+
+  const previousState = root.dataset.presentationState || "hidden";
+  const activeElement = document.activeElement;
+  const previousFocusKey = root.contains(activeElement)
+    ? activeElement.dataset.focusKey || activeElement.dataset.action || null
+    : null;
+  const nextState = presentationViewState(state);
+  root.innerHTML = renderPresentationControlsMarkup(state);
+  root.dataset.presentationState = nextState;
+  document.body.dataset.presentationControls = nextState;
+  presentationRenderSignatures.set(root, signature);
+  syncPresentationFocus(root, previousState, nextState, previousFocusKey);
+}
+
+function syncPresentationFocus(root, previousState, nextState, previousFocusKey) {
+  queueMicrotask(() => {
+    if (nextState === previousState && previousFocusKey) {
+      const focusSelector = '[data-focus-key="' + previousFocusKey
+        + '"], [data-action="' + previousFocusKey + '"]';
+      root.querySelector(focusSelector)?.focus();
+      return;
+    }
+    if (nextState === "revealed" && previousState !== "revealed") {
+      root.querySelector('[data-action="pause-timer"], [data-action="resume-timer"]')?.focus();
+      return;
+    }
+    if (nextState === "protected" && previousState !== "protected") {
+      root.querySelector("[data-presentation-hold]")?.focus();
+      return;
+    }
+    if (nextState === "hidden" && previousState !== "hidden") {
+      document.querySelector('[data-action="enter-presentation-mode"]')?.focus();
+    }
+  });
 }
 
 function renderTimerDone(timer, activity) {
@@ -644,28 +778,89 @@ function renderPinCheckModal(section) {
   return `<form class="form-grid" data-submit="pin-check" data-section="${escapeAttribute(section)}"><h2 class="section-title">${t("protectedArea")}</h2><label class="field"><span>${t("enterPin")}</span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label><div class="action-row"><button class="primary-button" type="submit">${t("unlock")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div></form>`;
 }
 
-function renderLockOverlay(state) {
-  const timer = state.data.activeTimer;
-  if (!timer?.presentationMode || timer.status === TIMER_STATUS.completed) return "";
-  return `<div class="lock-overlay"><div class="lock-panel"><div class="celebration" aria-hidden="true">🔒</div><h2 class="section-title">${t("locked")}</h2><p>${t("holdToUnlock")}</p><button class="primary-button" type="button" data-action="hold-unlock">${t("unlock")}</button></div></div>`;
-}
-
 function bindEvents(root) {
   if (eventsBound) return;
   eventsBound = true;
   root.addEventListener("click", handleClick);
   root.addEventListener("change", handleChange);
   root.addEventListener("submit", handleSubmit);
-  root.addEventListener("pointerdown", handlePressStart);
-  root.addEventListener("pointerup", handlePressEnd);
-  root.addEventListener("pointercancel", handlePressEnd);
-  root.addEventListener("pointerleave", handlePressEnd);
+}
+
+function bindPresentationEvents(root) {
+  if (!presentationEventRoots.has(root)) {
+    presentationEventRoots.add(root);
+    root.addEventListener("click", handleClick);
+    root.addEventListener("pointerdown", handlePresentationPointerDown);
+    root.addEventListener("pointerleave", cancelPresentationHold);
+    root.addEventListener("lostpointercapture", cancelPresentationHold);
+    root.addEventListener("keydown", handlePresentationKeyDown);
+    root.addEventListener("keyup", handlePresentationKeyUp);
+    root.addEventListener("focusin", notePresentationInteraction);
+  }
+  if (globalPresentationEventsBound) return;
+  globalPresentationEventsBound = true;
+  window.addEventListener("pointerup", cancelPresentationHold);
+  window.addEventListener("pointercancel", cancelPresentationHold);
+  window.addEventListener("blur", protectPresentationControls);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) protectPresentationControls();
+  });
+}
+
+function handlePresentationPointerDown(event) {
+  const shield = event.target.closest('[data-action="hold-presentation-controls"]');
+  if (!shield) {
+    notePresentationInteraction();
+    return;
+  }
+  event.preventDefault();
+  shield.setPointerCapture?.(event.pointerId);
+  getPresentationModeController().beginHold();
+}
+
+function handlePresentationKeyDown(event) {
+  if (event.key === "Escape" && getState().presentationControlsVisible) {
+    event.preventDefault();
+    getPresentationModeController().hideControls();
+    return;
+  }
+  notePresentationInteraction();
+  if (
+    !event.target.closest('[data-action="hold-presentation-controls"]')
+    || ![" ", "Enter"].includes(event.key)
+    || event.repeat
+  ) return;
+  event.preventDefault();
+  getPresentationModeController().beginHold();
+}
+
+function handlePresentationKeyUp(event) {
+  if (![" ", "Enter"].includes(event.key)) return;
+  cancelPresentationHold();
+}
+
+function cancelPresentationHold() {
+  getPresentationModeController().cancelHold();
+}
+
+function protectPresentationControls() {
+  getPresentationModeController().hideControls();
+}
+
+function notePresentationInteraction() {
+  if (getState().presentationControlsVisible) {
+    getPresentationModeController().noteInteraction();
+  }
 }
 
 function handleClick(event) {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   const action = button.dataset.action;
+  const presentationRoot = button.closest("#presentation-controls");
+  if (presentationRoot && getState().presentationControlsVisible) {
+    getPresentationModeController().noteInteraction();
+  }
   const state = getState();
   const data = state.data;
 
@@ -702,7 +897,11 @@ function handleClick(event) {
   if (action === "complete-timer") completeTimer(HISTORY_REASONS.early);
   if (action === "finish-countdown") completeTimer(HISTORY_REASONS.early);
   if (action === "timer-home") finishAndGoHome();
-  if (action === "lock-timer") enterPresentationMode();
+  if (action === "enter-presentation-mode") enterPresentationMode();
+  if (action === "hide-presentation-controls") {
+    getPresentationModeController().hideControls();
+  }
+  if (action === "exit-presentation-mode") exitPresentationMode();
   if (action === "unlock-section") setModal({ type: "pinCheck", section: button.dataset.section });
   if (action === "open-pin-setup") setModal({ type: "pinSetup" });
   if (action === "export-data") exportCurrentData();
@@ -768,20 +967,6 @@ function handleSubmit(event) {
   if (form.dataset.submit === "profile") submitProfile(form);
   if (form.dataset.submit === "pin-setup") submitPinSetup(form);
   if (form.dataset.submit === "pin-check") submitPinCheck(form);
-}
-
-function handlePressStart(event) {
-  if (!event.target.closest("[data-action='hold-unlock']")) return;
-  handlePressEnd();
-  unlockTimer = window.setTimeout(() => {
-    exitPresentationMode();
-    unlockTimer = null;
-  }, PIN.unlockHoldMs);
-}
-
-function handlePressEnd() {
-  if (unlockTimer) window.clearTimeout(unlockTimer);
-  unlockTimer = null;
 }
 
 function startCountdown(seconds, label = "") {

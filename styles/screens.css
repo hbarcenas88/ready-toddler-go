@@ -165,6 +165,14 @@
   gap: var(--space-5);
 }
 
+.timer-screen.is-presentation-mode {
+  padding-bottom: var(--presentation-protected-space);
+}
+
+body[data-presentation-controls="revealed"] .timer-screen.is-presentation-mode {
+  padding-bottom: var(--presentation-revealed-space);
+}
+
 .time-display {
   font-size: clamp(3.5rem, 18vw, 7rem);
   font-weight: 900;
@@ -391,27 +399,6 @@
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: #fff;
-}
-
-.lock-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-lock);
-  display: grid;
-  place-items: center;
-  padding: var(--space-5);
-  background: rgba(255, 248, 236, 0.68);
-  backdrop-filter: blur(8px);
-  text-align: center;
-}
-
-.lock-panel {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  background: #fff;
-  box-shadow: var(--shadow-soft);
 }
 
 @keyframes pop {

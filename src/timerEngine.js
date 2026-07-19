@@ -7,6 +7,7 @@ import {
   TIMER_TYPES
 } from "./config.js";
 import { persistCurrentData } from "./persistence.js";
+import { resetPresentationModeSession } from "./presentationMode.js";
 import { getState, setScreen, setTimerRuntime } from "./state.js";
 import { vibrateCompletion, playAppSound } from "./sounds.js";
 import { SOUND, APP_SCREENS } from "./config.js";
@@ -46,6 +47,7 @@ export function startTimer(timerInput) {
     presentationMode: false
   };
 
+  resetPresentationModeSession();
   state.data.activeTimer = activeTimer;
   resetTimerAudioFlags(activeTimer.id);
   if (!persistCurrentData()) {
@@ -145,6 +147,7 @@ export function restartTimer() {
   timer.status = TIMER_STATUS.running;
   timer.completedReason = null;
   timer.presentationMode = false;
+  resetPresentationModeSession();
   resetTimerAudioFlags(timer.id);
   if (!saveAndRefresh()) return;
   requestWakeLock(state.data.settings.keepScreenAwake);
@@ -176,6 +179,7 @@ export function completeTimer(reason = HISTORY_REASONS.early) {
   timer.completedReason = reason;
   timer.pausedAt = null;
   timer.presentationMode = false;
+  resetPresentationModeSession();
   addHistory(state.data, timer, reason);
   if (!persistCurrentData()) {
     stopTicker();
@@ -195,6 +199,7 @@ export function completeTimer(reason = HISTORY_REASONS.early) {
 export function finishAndGoHome() {
   const state = getState();
   stopTicker();
+  resetPresentationModeSession();
   state.data.activeTimer = null;
   resetTimerAudioFlags();
   const persisted = persistCurrentData();
@@ -219,6 +224,7 @@ export function enterPresentationMode() {
   const state = getState();
   const timer = state.data.activeTimer;
   if (!timer || timer.status === TIMER_STATUS.completed) return false;
+  resetPresentationModeSession();
   timer.presentationMode = true;
   return saveAndRefresh();
 }
@@ -227,6 +233,7 @@ export function exitPresentationMode() {
   const state = getState();
   const timer = state.data.activeTimer;
   if (!timer) return false;
+  resetPresentationModeSession();
   timer.presentationMode = false;
   return saveAndRefresh();
 }

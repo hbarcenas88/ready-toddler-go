@@ -8,12 +8,17 @@ import {
   TIMER_TYPES
 } from "../src/config.js";
 import { createDefaultData } from "../src/seedData.js";
-import { setData } from "../src/state.js";
+import { getState, setData, setPresentationControlsVisible } from "../src/state.js";
 import { exportData, replaceData, validateImport } from "../src/storage.js";
 import {
   addOneMinute,
+  completeTimer,
+  enterPresentationMode,
+  exitPresentationMode,
+  finishAndGoHome,
   initializeTimerRuntime,
   pauseTimer,
+  restartTimer,
   resumeTimer,
   startTimer,
   stopTicker
@@ -218,4 +223,85 @@ test("resuming never applies a negative pause interval when the clock moves back
   assert.equal(data.activeTimer.pausedAt, now + 1_000);
   assert.equal(data.activeTimer.totalPausedMs, 0);
   assert.equal(data.activeTimer.endsAt, now + 50_000);
+});
+
+test("presentation lifecycle persists mode and clears session on terminal actions", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.soundEnabled = false;
+  data.settings.vibrationEnabled = false;
+  data.settings.keepScreenAwake = false;
+  setData(data);
+  startTimer({
+    type: TIMER_TYPES.countdown,
+    name: "Presentation lifecycle",
+    durationSeconds: 60,
+    journeyId: "puppy-home",
+    visual: "journey"
+  });
+  stopTicker();
+
+  assert.equal(enterPresentationMode(), true);
+  assert.equal(data.activeTimer.presentationMode, true);
+  assert.equal(exitPresentationMode(), true);
+  assert.equal(data.activeTimer.presentationMode, false);
+
+  enterPresentationMode();
+  setPresentationControlsVisible(true);
+  completeTimer("early");
+
+  assert.equal(data.activeTimer.presentationMode, false);
+  assert.equal(getState().presentationControlsVisible, false);
+  assert.equal(data.history.length, 1);
+});
+
+test("restart exits presentation mode and preserves timer arithmetic", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.soundEnabled = false;
+  data.settings.vibrationEnabled = false;
+  data.settings.keepScreenAwake = false;
+  setData(data);
+  startTimer({
+    type: TIMER_TYPES.countdown,
+    name: "Restart presentation",
+    durationSeconds: 60,
+    journeyId: "puppy-home",
+    visual: "journey"
+  });
+  stopTicker();
+  enterPresentationMode();
+  setPresentationControlsVisible(true);
+
+  restartTimer();
+  stopTicker();
+
+  assert.equal(data.activeTimer.presentationMode, false);
+  assert.equal(getState().presentationControlsVisible, false);
+  assert.equal(data.activeTimer.endsAt, data.activeTimer.startedAt + 60_000);
+});
+
+test("timer navigation clears the presentation session before Home", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.soundEnabled = false;
+  data.settings.vibrationEnabled = false;
+  data.settings.keepScreenAwake = false;
+  setData(data);
+  startTimer({
+    type: TIMER_TYPES.countdown,
+    name: "Presentation navigation",
+    durationSeconds: 60,
+    journeyId: "puppy-home",
+    visual: "journey"
+  });
+  stopTicker();
+  enterPresentationMode();
+  setPresentationControlsVisible(true);
+
+  finishAndGoHome();
+
+  assert.equal(getState().data.activeTimer, null);
+  assert.equal(getState().presentationControlsVisible, false);
+  assert.equal(getState().screen, APP_SCREENS.home);
 });

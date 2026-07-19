@@ -128,8 +128,7 @@ export const SOUND = {
 
 export const PIN = {
   salt: "ready-toddler-go-local-pin-v1",
-  minLength: 4,
-  unlockHoldMs: 3000
+  minLength: 4
 };
 
 export const WAKE_LOCK = {

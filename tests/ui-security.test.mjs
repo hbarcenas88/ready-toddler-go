@@ -1,12 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { APP_SCREENS, DATA_LIMITS } from "../src/config.js";
+import {
+  APP_SCREENS,
+  DATA_LIMITS,
+  TIMER_STATUS,
+  TIMER_TYPES
+} from "../src/config.js";
 import { setActiveLanguage } from "../src/i18n.js";
 import { createDefaultData } from "../src/seedData.js";
-import { setData, setModal, setScreen, setStorageRecovery } from "../src/state.js";
+import {
+  setData,
+  setModal,
+  setPresentationControlsVisible,
+  setScreen,
+  setStorageRecovery,
+  setTimerRuntime,
+  subscribe
+} from "../src/state.js";
+import { enterPresentationMode, exitPresentationMode } from "../src/timerEngine.js";
 import { renderApp } from "../src/ui.js";
 import { installMinimalBrowserEnvironment } from "./helpers/browser-env.mjs";
+
+function activeCountdown(overrides = {}) {
+  const startedAt = Date.now();
+  return {
+    id: "timer-presentation",
+    type: TIMER_TYPES.countdown,
+    name: "Presentation",
+    label: "Presentation",
+    activityId: null,
+    journeyId: "puppy-home",
+    visual: "journey",
+    startedAt,
+    durationSeconds: 60,
+    pausedAt: null,
+    totalPausedMs: 0,
+    endsAt: startedAt + 60_000,
+    status: TIMER_STATUS.running,
+    completedReason: null,
+    presentationMode: true,
+    ...overrides
+  };
+}
+
+function installRenderRoots() {
+  installMinimalBrowserEnvironment();
+  const makeRoot = () => ({
+    dataset: {},
+    innerHTML: "",
+    addEventListener() {},
+    contains() { return false; },
+    querySelector() { return null; }
+  });
+  const appRoot = makeRoot();
+  const presentationRoot = makeRoot();
+  globalThis.document = {
+    activeElement: null,
+    body: { dataset: {} },
+    documentElement: { lang: "en" },
+    hidden: false,
+    addEventListener() {},
+    getElementById(id) {
+      if (id === "app") return appRoot;
+      if (id === "presentation-controls") return presentationRoot;
+      return null;
+    },
+    querySelector() { return null; }
+  };
+  return { appRoot, presentationRoot };
+}
 
 test("renderApp treats persisted profile and activity values as text", () => {
   installMinimalBrowserEnvironment();
@@ -155,4 +218,199 @@ test("storage recovery is persistent, localized, and offers a raw backup", () =>
   assert.match(root.innerHTML, /data-action="export-raw-backup"/);
   assert.match(root.innerHTML, /saved data could not be opened/i);
   setStorageRecovery(null);
+});
+
+test("protected presentation mode removes adult actions from the timer subtree", () => {
+  const { appRoot, presentationRoot } = installRenderRoots();
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown();
+  setActiveLanguage("en");
+  setPresentationControlsVisible(false);
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+
+  renderApp();
+
+  assert.doesNotMatch(appRoot.innerHTML, /data-action="pause-timer"/);
+  assert.doesNotMatch(appRoot.innerHTML, /data-action="add-minute"/);
+  assert.match(presentationRoot.innerHTML, /data-action="hold-presentation-controls"/);
+  assert.match(presentationRoot.innerHTML, /role="status"/);
+  assert.doesNotMatch(appRoot.innerHTML + presentationRoot.innerHTML, /lock-overlay/);
+});
+
+test("the adult window exposes existing timer actions and explicit exits", () => {
+  const { appRoot, presentationRoot } = installRenderRoots();
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown();
+  setActiveLanguage("en");
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+  setPresentationControlsVisible(true);
+
+  renderApp();
+
+  assert.doesNotMatch(appRoot.innerHTML, /data-action="pause-timer"/);
+  for (const action of [
+    "pause-timer",
+    "add-minute",
+    "restart-timer",
+    "finish-countdown",
+    "timer-home",
+    "hide-presentation-controls",
+    "exit-presentation-mode"
+  ]) {
+    assert.match(presentationRoot.innerHTML, new RegExp('data-action="' + action + '"'));
+  }
+});
+
+test("runtime ticks do not replace an unchanged presentation island", () => {
+  const { presentationRoot } = installRenderRoots();
+  let writes = 0;
+  let html = "";
+  Object.defineProperty(presentationRoot, "innerHTML", {
+    get: () => html,
+    set(value) {
+      writes += 1;
+      html = value;
+    }
+  });
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown();
+  setActiveLanguage("en");
+  setPresentationControlsVisible(false);
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+
+  renderApp();
+  setTimerRuntime({ remainingSeconds: 59, progress: 1 / 60 });
+  renderApp();
+
+  assert.equal(writes, 1);
+});
+
+test("presentation controls expose stable accessible semantics", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const uiSource = readFileSync(new URL("../src/ui.js", import.meta.url), "utf8");
+  const screenCss = readFileSync(new URL("../styles/screens.css", import.meta.url), "utf8");
+
+  assert.match(html, /id="presentation-controls"/);
+  assert.match(uiSource, /role="status"/);
+  assert.match(uiSource, /role="region"/);
+  assert.match(uiSource, /data-presentation-hold/);
+  assert.match(uiSource, /setPointerCapture/);
+  assert.doesNotMatch(uiSource, /renderLockOverlay|lock-overlay/);
+  assert.doesNotMatch(screenCss, /\.lock-overlay|\.lock-panel/);
+});
+
+test("a paused timer enters protected presentation mode immediately", () => {
+  const { appRoot, presentationRoot } = installRenderRoots();
+  const pausedAt = Date.now();
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown({
+    pausedAt,
+    status: TIMER_STATUS.paused,
+    presentationMode: false
+  });
+  setActiveLanguage("en");
+  setPresentationControlsVisible(false);
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+  setTimerRuntime({
+    remainingSeconds: 60,
+    progress: 0,
+    status: TIMER_STATUS.paused
+  });
+  renderApp();
+  const unsubscribe = subscribe(renderApp);
+
+  try {
+    assert.equal(enterPresentationMode(), true);
+    assert.doesNotMatch(appRoot.innerHTML, /data-action="resume-timer"/);
+    assert.match(presentationRoot.innerHTML, /data-action="hold-presentation-controls"/);
+  } finally {
+    unsubscribe();
+  }
+});
+
+test("a paused timer exits presentation mode immediately", () => {
+  const { appRoot, presentationRoot } = installRenderRoots();
+  const pausedAt = Date.now();
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown({
+    pausedAt,
+    status: TIMER_STATUS.paused
+  });
+  setActiveLanguage("en");
+  setPresentationControlsVisible(true);
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+  setTimerRuntime({
+    remainingSeconds: 60,
+    progress: 0,
+    status: TIMER_STATUS.paused
+  });
+  renderApp();
+  const unsubscribe = subscribe(renderApp);
+
+  try {
+    assert.equal(exitPresentationMode(), true);
+    assert.match(appRoot.innerHTML, /data-action="resume-timer"/);
+    assert.equal(presentationRoot.innerHTML, "");
+  } finally {
+    unsubscribe();
+  }
+});
+
+test("entering protected presentation mode moves focus to the shield", async () => {
+  installMinimalBrowserEnvironment();
+  let shieldFocusCount = 0;
+  const appRoot = {
+    dataset: {},
+    innerHTML: "",
+    addEventListener() {}
+  };
+  const presentationRoot = {
+    dataset: {},
+    innerHTML: "",
+    addEventListener() {},
+    contains() { return false; },
+    querySelector(selector) {
+      if (selector === "[data-presentation-hold]") {
+        return { focus() { shieldFocusCount += 1; } };
+      }
+      return null;
+    }
+  };
+  globalThis.document = {
+    activeElement: null,
+    body: { dataset: {} },
+    documentElement: { lang: "en" },
+    hidden: false,
+    addEventListener() {},
+    getElementById(id) {
+      if (id === "app") return appRoot;
+      if (id === "presentation-controls") return presentationRoot;
+      return null;
+    },
+    querySelector() { return null; }
+  };
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown({ presentationMode: false });
+  setActiveLanguage("en");
+  setPresentationControlsVisible(false);
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+
+  renderApp();
+  data.activeTimer.presentationMode = true;
+  renderApp();
+  await Promise.resolve();
+
+  assert.equal(shieldFocusCount, 1);
 });
