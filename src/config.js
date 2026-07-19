@@ -1,7 +1,7 @@
 export const APP_INFO = {
   fullName: "Ready, Toddler, Go!",
   shortName: "Toddler Go!",
-  version: "1.0.11",
+  version: "1.0.12",
   themeName: "pastelAdventure"
 };
 
@@ -21,6 +21,11 @@ export const TIMER_LIMITS = {
   minPersistedTimestampMs: Date.UTC(2020, 0, 1),
   maxFutureStartSkewMs: 5 * 60 * 1000
 };
+
+export const PRESENTATION_MODE = Object.freeze({
+  holdMs: 1250,
+  autoHideMs: 8000
+});
 
 const MAX_PERSISTED_TEXT_LENGTH = 65_536;
 const MAX_PERSISTED_DURATION_SECONDS = 24 * 60 * 60;

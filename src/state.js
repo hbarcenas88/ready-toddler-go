@@ -8,6 +8,7 @@ const state = {
   modal: null,
   toast: "",
   storageRecovery: null,
+  presentationControlsVisible: false,
   timerRuntime: {
     remainingSeconds: 0,
     progress: 0,
@@ -71,6 +72,13 @@ export function setToast(message) {
 
 export function setStorageRecovery(recovery) {
   state.storageRecovery = recovery;
+  notify();
+}
+
+export function setPresentationControlsVisible(visible) {
+  const next = Boolean(visible);
+  if (state.presentationControlsVisible === next) return;
+  state.presentationControlsVisible = next;
   notify();
 }
 

@@ -1,6 +1,6 @@
 const PWA_CACHE = {
-  appVersion: "1.0.11",
-  cacheName: "ready-toddler-go-v1.0.11",
+  appVersion: "1.0.12",
+  cacheName: "ready-toddler-go-v1.0.12",
   assets: [
     "./",
     "./index.html",
@@ -15,6 +15,7 @@ const PWA_CACHE = {
     "./src/dataMigrations.js",
     "./src/html.js",
     "./src/persistence.js",
+    "./src/presentationMode.js",
     "./src/state.js",
     "./src/storage.js",
     "./src/seedData.js",

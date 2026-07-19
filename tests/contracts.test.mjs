@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { APP_INFO, STORAGE } from "../src/config.js";
+import { APP_INFO, PRESENTATION_MODE, STORAGE } from "../src/config.js";
 import {
   ASSETS,
   getJourneyAssetList,
@@ -34,6 +34,8 @@ test("storage namespace and timer ownership stay scoped", () => {
   assert.equal(countOccurrences(allSource, "localStorage.clear("), 0);
   assert.equal(countOccurrences(allSource, "sessionStorage.clear("), 0);
   assert.equal(countOccurrences(allSource, "setInterval("), 1);
+  assert.equal(PRESENTATION_MODE.holdMs, 1250);
+  assert.equal(PRESENTATION_MODE.autoHideMs, 8000);
 });
 
 test("Spanish and English dictionaries keep exact key parity", () => {
