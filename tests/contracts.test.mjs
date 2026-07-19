@@ -84,6 +84,9 @@ test("app and service worker versions remain coordinated", () => {
   const appVersion = serviceWorker.match(/appVersion:\s*"([^"]+)"/)?.[1];
   const cacheName = serviceWorker.match(/cacheName:\s*"([^"]+)"/)?.[1];
 
+  assert.equal(APP_INFO.version, "1.0.11");
+  assert.equal(appVersion, "1.0.11");
+  assert.equal(cacheName, "ready-toddler-go-v1.0.11");
   assert.equal(appVersion, APP_INFO.version);
   assert.equal(cacheName, `ready-toddler-go-v${APP_INFO.version}`);
 });
