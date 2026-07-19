@@ -14,6 +14,7 @@ import {
   USE_MODES
 } from "./config.js";
 import { getActivityAsset, getJourneyAsset, getJourneyScene, getJourneySceneAsset } from "./assets.js";
+import { escapeAttribute, escapeHtml } from "./html.js";
 import { getActiveLanguage, setActiveLanguage, t } from "./i18n.js";
 import { DEFAULT_JOURNEY_ID, JOURNEYS, ORIGINAL_ACTIVITIES } from "./seedData.js";
 import {
@@ -96,10 +97,10 @@ function renderHeader(state) {
   return `
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">${profile.avatar || "🌈"}</div>
+        <div class="brand-mark" aria-hidden="true">${escapeHtml(profile.avatar || "🌈")}</div>
         <div>
           <p class="eyebrow">${APP_INFO.shortName}</p>
-          <h1 class="title">${t("appGreeting", { name: profile.name })}</h1>
+          <h1 class="title">${escapeHtml(t("appGreeting", { name: profile.name }))}</h1>
         </div>
       </div>
       <div class="icon-row">
@@ -213,34 +214,38 @@ function renderActivitiesScreen(state) {
 }
 
 function renderActivityCard(activity) {
+  const id = escapeAttribute(activity.id);
+  const label = activityLabel(activity);
   return `
-    <article class="activity-card" data-color="${activity.color}">
-      <button class="ghost-button" type="button" data-action="start-activity" data-id="${activity.id}" aria-label="${activityLabel(activity)}">
-        <span class="emoji" aria-hidden="true">${activity.emoji}</span>
-        <strong>${activityLabel(activity)}</strong>
+    <article class="activity-card" data-color="${escapeAttribute(activity.color)}">
+      <button class="ghost-button" type="button" data-action="start-activity" data-id="${id}" aria-label="${escapeAttribute(label)}">
+        <span class="emoji" aria-hidden="true">${escapeHtml(activity.emoji)}</span>
+        <strong>${escapeHtml(label)}</strong>
         <span>${formatTime(activity.durationSeconds)}</span>
       </button>
       <div class="action-row">
-        <button class="ghost-button" type="button" data-action="toggle-favorite" data-id="${activity.id}" aria-label="${t("favorite")}">${activity.favorite ? "★" : "☆"}</button>
-        <button class="ghost-button" type="button" data-action="open-activity-form" data-id="${activity.id}">${t("edit")}</button>
+        <button class="ghost-button" type="button" data-action="toggle-favorite" data-id="${id}" aria-label="${t("favorite")}">${activity.favorite ? "★" : "☆"}</button>
+        <button class="ghost-button" type="button" data-action="open-activity-form" data-id="${id}">${t("edit")}</button>
       </div>
     </article>
   `;
 }
 
 function renderActivityCardV2(activity) {
+  const id = escapeAttribute(activity.id);
+  const label = activityLabel(activity);
   return `
-    <article class="activity-card" data-color="${activity.color}">
-      <button class="activity-main-button" type="button" data-action="start-activity" data-id="${activity.id}" aria-label="${activityLabel(activity)}">
-        <span class="activity-emoji" aria-hidden="true">${activity.emoji}</span>
-        <span class="activity-title">${activityLabel(activity)}</span>
+    <article class="activity-card" data-color="${escapeAttribute(activity.color)}">
+      <button class="activity-main-button" type="button" data-action="start-activity" data-id="${id}" aria-label="${escapeAttribute(label)}">
+        <span class="activity-emoji" aria-hidden="true">${escapeHtml(activity.emoji)}</span>
+        <span class="activity-title">${escapeHtml(label)}</span>
         <span class="duration-badge">${formatDurationBadge(activity.durationSeconds)}</span>
       </button>
       <div class="activity-actions">
-        <button class="favorite-button ${activity.favorite ? "is-favorite" : ""}" type="button" data-action="toggle-favorite" data-id="${activity.id}" aria-label="${t("favorite")}">
+        <button class="favorite-button ${activity.favorite ? "is-favorite" : ""}" type="button" data-action="toggle-favorite" data-id="${id}" aria-label="${t("favorite")}">
           <span aria-hidden="true">${activity.favorite ? "&#9829;" : "&#9825;"}</span>
         </button>
-        <button class="edit-chip" type="button" data-action="open-activity-form" data-id="${activity.id}">
+        <button class="edit-chip" type="button" data-action="open-activity-form" data-id="${id}">
           <span aria-hidden="true">&#9998;</span>
           <span>${t("edit")}</span>
         </button>
@@ -266,7 +271,7 @@ function renderTimerScreen(state) {
         <h1 class="section-title">${escapeHtml(title)}</h1>
         ${isCompleted ? renderCompletedVisual(timer) : renderTimerVisual(timer, activity, runtime, emoji)}
         ${state.data.settings.showCountdownNumbers || !isCountdown ? `<div class="time-display">${formatTime(runtime.remainingSeconds)}</div>` : ""}
-        <p>${isCountdown ? (runtime.remainingSeconds <= 60 ? t("almostDone") : t("calmCountdown")) : t(activity?.phraseKey || "calmCountdown")}</p>
+        <p>${escapeHtml(isCountdown ? (runtime.remainingSeconds <= 60 ? t("almostDone") : t("calmCountdown")) : t(activity?.phraseKey || "calmCountdown"))}</p>
         ${isCompleted ? renderTimerDone(timer, activity) : renderTimerControls(timer)}
       </section>
     </main>
@@ -290,8 +295,8 @@ function renderTimerVisual(timer, activity, runtime, emoji) {
   }
   return `
     <div class="progress-wrap">
-      <div class="progress-ring" style="--progress:${progress}"><div class="progress-ring-inner">${activity ? activity.emoji : emoji}</div></div>
-      ${activity ? `<img src="${getActivityAsset(activity.assetId)}" alt="" width="180" height="130">` : ""}
+      <div class="progress-ring" style="--progress:${progress}"><div class="progress-ring-inner">${escapeHtml(activity ? activity.emoji : emoji)}</div></div>
+      ${activity ? `<img src="${escapeAttribute(getActivityAsset(activity.assetId))}" alt="" width="180" height="130">` : ""}
     </div>
   `;
 }
@@ -390,7 +395,7 @@ function renderTimerControls(timer) {
 
 function renderTimerDone(timer, activity) {
   const message = timer.type === TIMER_TYPES.activity ? t(activity?.finalKey || "timerDone") : t("timerDone");
-  return `<div class="grid"><h2 class="section-title">${message}</h2><button class="primary-button" type="button" data-action="timer-home">${t("backHome")}</button></div>`;
+  return `<div class="grid"><h2 class="section-title">${escapeHtml(message)}</h2><button class="primary-button" type="button" data-action="timer-home">${t("backHome")}</button></div>`;
 }
 
 function renderSettingsScreen(state) {
@@ -490,7 +495,7 @@ function renderDataManagement(state) {
       <p><strong>${t("activityCount")}:</strong> ${data.activities.length}</p>
       <p><strong>${t("profileCount")}:</strong> ${data.profiles.length}</p>
       <p><strong>${t("historyCount")}:</strong> ${data.history.length}</p>
-      <p><strong>${t("appStorageKeys")}:</strong> ${getAppStorageSummary().map((item) => `${item.key} (${item.bytes} bytes)`).join(", ")}</p>
+      <p><strong>${t("appStorageKeys")}:</strong> ${getAppStorageSummary().map((item) => `${escapeHtml(item.key)} (${item.bytes} bytes)`).join(", ")}</p>
     </div>
     ${hasLegacyStorageKey() ? `
       <div class="soft-card">
@@ -511,8 +516,8 @@ function renderProfileScreen(state) {
     <section class="card grid">
       <h2 class="section-title">${t("childProfile")}</h2>
       <form class="form-grid" data-submit="profile">
-        <label class="field"><span>${t("activityName")}</span><input name="name" value="${escapeAttr(profile.name)}" placeholder="${t("namePlaceholder")}"></label>
-        <label class="field"><span>${t("avatar")}</span><input name="avatar" value="${escapeAttr(profile.avatar || "🌈")}" maxlength="4"></label>
+        <label class="field"><span>${t("activityName")}</span><input name="name" value="${escapeAttribute(profile.name)}" placeholder="${escapeAttribute(t("namePlaceholder"))}"></label>
+        <label class="field"><span>${t("avatar")}</span><input name="avatar" value="${escapeAttribute(profile.avatar || "🌈")}" maxlength="4"></label>
         <label class="field"><span>${t("ageMode")}</span><select name="ageMode"><option value="${AGE_MODES.mini}" ${profile.ageMode === AGE_MODES.mini ? "selected" : ""}>${t("mini")}</option><option value="${AGE_MODES.kids}" ${profile.ageMode === AGE_MODES.kids ? "selected" : ""}>${t("kids")}</option></select></label>
         <button class="primary-button" type="submit">${t("save")}</button>
       </form>
@@ -560,8 +565,8 @@ function renderCustomCountdownModal() {
       <h2 class="section-title">${t("custom")} ${t("quickCountdown").toLowerCase()}</h2>
       <label class="field"><span>${t("minutes")}</span><select name="minutes">${minuteOptions.map((value) => `<option value="${value}">${value}</option>`).join("")}</select></label>
       <label class="field"><span>${t("seconds")}</span><select name="seconds">${secondOptions.map((value) => `<option value="${value}">${value}</option>`).join("")}</select></label>
-      <label class="field"><span>${t("countdownLabel")}</span><input name="label" placeholder="${t("countdownLabelPlaceholder")}" value="${escapeAttr(prefs.lastLabel || "")}"></label>
-      <div class="chip-row">${COUNTDOWN_LABEL_SUGGESTIONS.map((key) => `<button class="chip" type="button" data-action="label-suggestion" data-value="${t(key)}">${t(key)}</button>`).join("")}</div>
+      <label class="field"><span>${t("countdownLabel")}</span><input name="label" placeholder="${escapeAttribute(t("countdownLabelPlaceholder"))}" value="${escapeAttribute(prefs.lastLabel || "")}"></label>
+      <div class="chip-row">${COUNTDOWN_LABEL_SUGGESTIONS.map((key) => `<button class="chip" type="button" data-action="label-suggestion" data-value="${escapeAttribute(t(key))}">${escapeHtml(t(key))}</button>`).join("")}</div>
       ${renderCountdownOptions(prefs)}
       <div class="action-row"><button class="primary-button" type="submit">${t("start")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div>
     </form>
@@ -574,17 +579,17 @@ function renderActivityFormModal(activityId) {
     ? data.activities.find((item) => item.id === activityId)
     : { id: "", name: { es: "", en: "" }, durationSeconds: 120, emoji: "⭐", favorite: false, color: "mint", phraseKey: "calmCountdown", finalKey: "timerDone", soundPreference: "default", assetId: "activity-placeholder", type: "custom", isDefault: false };
   return `
-    <form class="form-grid" data-submit="activity" data-id="${activity.id}">
+    <form class="form-grid" data-submit="activity" data-id="${escapeAttribute(activity.id)}">
       <h2 class="section-title">${activity.id ? t("editActivity") : t("createActivity")}</h2>
-      <label class="field"><span>${t("activityName")} ES</span><input name="nameEs" required value="${escapeAttr(activity.name.es || "")}"></label>
-      <label class="field"><span>${t("activityName")} EN</span><input name="nameEn" required value="${escapeAttr(activity.name.en || "")}"></label>
+      <label class="field"><span>${t("activityName")} ES</span><input name="nameEs" required value="${escapeAttribute(activity.name.es || "")}"></label>
+      <label class="field"><span>${t("activityName")} EN</span><input name="nameEn" required value="${escapeAttribute(activity.name.en || "")}"></label>
       <label class="field"><span>${t("duration")}</span><input name="durationMinutes" type="number" min="0.25" max="${TIMER_LIMITS.maxDurationMinutes}" step="0.25" value="${activity.durationSeconds / 60}"></label>
-      <label class="field"><span>${t("activityIcon")}</span><input name="emoji" maxlength="4" value="${escapeAttr(activity.emoji || "⭐")}"></label>
+      <label class="field"><span>${t("activityIcon")}</span><input name="emoji" maxlength="4" value="${escapeAttribute(activity.emoji || "⭐")}"></label>
       <label class="field"><span>${t("favorite")}</span><select name="favorite"><option value="true" ${activity.favorite ? "selected" : ""}>${t("done")}</option><option value="false" ${!activity.favorite ? "selected" : ""}>${t("no")}</option></select></label>
       <div class="action-row">
         <button class="primary-button" type="submit">${t("save")}</button>
-        ${activity.isDefault ? `<button class="secondary-button" type="button" data-action="restore-one-activity" data-id="${activity.id}">${t("restoreDefault")}</button>` : ""}
-        ${activity.id && !activity.isDefault ? `<button class="danger-button" type="button" data-action="delete-activity" data-id="${activity.id}">${t("delete")}</button>` : ""}
+        ${activity.isDefault ? `<button class="secondary-button" type="button" data-action="restore-one-activity" data-id="${escapeAttribute(activity.id)}">${t("restoreDefault")}</button>` : ""}
+        ${activity.id && !activity.isDefault ? `<button class="danger-button" type="button" data-action="delete-activity" data-id="${escapeAttribute(activity.id)}">${t("delete")}</button>` : ""}
         <button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button>
       </div>
     </form>
@@ -592,11 +597,11 @@ function renderActivityFormModal(activityId) {
 }
 
 function renderPinSetupModal(pendingMode) {
-  return `<form class="form-grid" data-submit="pin-setup" data-pending-mode="${pendingMode || ""}"><h2 class="section-title">${t("setupPin")}</h2><label class="field"><span>${t("pin")}</span><input name="pin" type="password" inputmode="numeric" autocomplete="new-password" minlength="${PIN.minLength}" required></label><div class="action-row"><button class="primary-button" type="submit">${t("save")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div></form>`;
+  return `<form class="form-grid" data-submit="pin-setup" data-pending-mode="${escapeAttribute(pendingMode || "")}"><h2 class="section-title">${t("setupPin")}</h2><label class="field"><span>${t("pin")}</span><input name="pin" type="password" inputmode="numeric" autocomplete="new-password" minlength="${PIN.minLength}" required></label><div class="action-row"><button class="primary-button" type="submit">${t("save")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div></form>`;
 }
 
 function renderPinCheckModal(section) {
-  return `<form class="form-grid" data-submit="pin-check" data-section="${section}"><h2 class="section-title">${t("protectedArea")}</h2><label class="field"><span>${t("enterPin")}</span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label><div class="action-row"><button class="primary-button" type="submit">${t("unlock")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div></form>`;
+  return `<form class="form-grid" data-submit="pin-check" data-section="${escapeAttribute(section)}"><h2 class="section-title">${t("protectedArea")}</h2><label class="field"><span>${t("enterPin")}</span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label><div class="action-row"><button class="primary-button" type="submit">${t("unlock")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div></form>`;
 }
 
 function renderLockOverlay(state) {
@@ -956,18 +961,4 @@ async function hashPin(pin) {
     hash |= 0;
   }
   return `fallback-${hash}`;
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    "\"": "&quot;",
-    "'": "&#039;"
-  }[char]));
-}
-
-function escapeAttr(value) {
-  return escapeHtml(value).replace(/`/g, "&#096;");
 }

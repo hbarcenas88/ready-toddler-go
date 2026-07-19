@@ -1,6 +1,7 @@
 import { APP_INFO, STORAGE } from "./config.js";
 import { createDefaultData, ORIGINAL_ACTIVITIES } from "./seedData.js";
 import { detectLanguage } from "./i18n.js";
+import { normalizeData, validateImportCandidate } from "./dataSchema.js";
 
 export function loadData() {
   const language = detectLanguage();
@@ -86,32 +87,9 @@ export function exportData(data) {
 }
 
 export function validateImport(candidate) {
-  if (!candidate || typeof candidate !== "object") return false;
-  if (candidate.app !== APP_INFO.fullName) return false;
-  if (candidate.dataVersion !== STORAGE.dataVersion) return false;
-  if (!Array.isArray(candidate.profiles) || !Array.isArray(candidate.activities)) return false;
-  if (!candidate.settings || typeof candidate.settings !== "object") return false;
-  return true;
+  return validateImportCandidate(candidate);
 }
 
 function migrateData(parsed, language) {
   return normalizeData({ ...createDefaultData(language), ...parsed, dataVersion: STORAGE.dataVersion }, language);
-}
-
-function normalizeData(data, language) {
-  const defaults = createDefaultData(language);
-  const next = {
-    ...defaults,
-    ...data,
-    settings: { ...defaults.settings, ...(data.settings || {}) },
-    countdownPreferences: { ...defaults.countdownPreferences, ...(data.countdownPreferences || {}) },
-    profiles: Array.isArray(data.profiles) && data.profiles.length ? data.profiles : defaults.profiles,
-    activities: Array.isArray(data.activities) && data.activities.length ? data.activities : defaults.activities,
-    history: Array.isArray(data.history) ? data.history.slice(0, STORAGE.historyLimit) : [],
-    activeTimer: data.activeTimer || null
-  };
-  if (!next.profiles.some((profile) => profile.id === next.activeProfileId)) {
-    next.activeProfileId = next.profiles[0].id;
-  }
-  return next;
 }

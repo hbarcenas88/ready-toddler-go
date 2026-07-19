@@ -1,7 +1,7 @@
 export const APP_INFO = {
   fullName: "Ready, Toddler, Go!",
   shortName: "Toddler Go!",
-  version: "1.0.7",
+  version: "1.0.8",
   themeName: "pastelAdventure"
 };
 
@@ -11,6 +11,20 @@ export const STORAGE = {
   legacyKey: "readyToddlerGo.v1",
   dataVersion: 1,
   historyLimit: 50
+};
+
+export const DATA_LIMITS = {
+  idLength: 80,
+  profileNameLength: 80,
+  localizedNameLength: 120,
+  labelLength: 160,
+  emojiLength: 16,
+  pinHashLength: 128,
+  profiles: 20,
+  activities: 100,
+  favorites: 100,
+  routines: 100,
+  timerDurationSeconds: 86_400
 };
 
 export const TIMER_LIMITS = {
