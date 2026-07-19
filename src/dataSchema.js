@@ -7,6 +7,7 @@ import {
   SOUND,
   STORAGE,
   THEME_REGISTRY,
+  TIMER_LIMITS,
   TIMER_STATUS,
   TIMER_TYPES,
   USE_MODES
@@ -52,6 +53,9 @@ const ENABLED_THEMES = new Set(
 );
 
 export function normalizeData(data, language) {
+  if (!isWithinPersistedSafetyLimits(data)) {
+    throw new RangeError("Persisted data exceeds the supported safety limits");
+  }
   const defaults = createDefaultData(validLanguage(language, "en"));
   const source = isPlainObject(data) ? data : {};
   const activities = normalizeActivities(source.activities, defaults.activities);
@@ -86,8 +90,8 @@ export function validateImportCandidate(candidate) {
   if (candidate.dataVersion !== STORAGE.dataVersion) return false;
   if (!isValidDate(candidate.exportedAt)) return false;
   if (!isValidSettingsInput(candidate.settings)) return false;
-  if (!isBoundedArray(candidate.profiles, DATA_LIMITS.profiles, isValidProfileInput)) return false;
-  if (!isBoundedArray(candidate.activities, DATA_LIMITS.activities, isValidActivityInput)) return false;
+  if (!isBoundedArray(candidate.profiles, DATA_LIMITS.persistedProfiles, isValidProfileInput)) return false;
+  if (!isBoundedArray(candidate.activities, DATA_LIMITS.persistedActivities, isValidActivityInput)) return false;
   if (!hasUniqueIds(candidate.profiles) || !hasUniqueIds(candidate.activities)) return false;
 
   const profileIds = new Set(candidate.profiles.map((profile) => profile.id));
@@ -102,6 +106,26 @@ export function validateImportCandidate(candidate) {
   return candidate.profiles.every((profile) =>
     profile.favoriteActivities.every((id) => activityIds.has(id))
   );
+}
+
+export function isEditableText(value, maxLength, requireContent = false, existingValue = null) {
+  return typeof value === "string"
+    && (!requireContent || value.trim().length > 0)
+    && value.length <= DATA_LIMITS.persistedTextLength
+    && (value.length <= maxLength || value === existingValue);
+}
+
+export function isWithinPersistedSafetyLimits(data) {
+  if (!isPlainObject(data)) return true;
+  if (!arrayWithinLimit(data.profiles, DATA_LIMITS.persistedProfiles)) return false;
+  if (!arrayWithinLimit(data.activities, DATA_LIMITS.persistedActivities)) return false;
+  if (Array.isArray(data.profiles) && data.profiles.some((profile) =>
+    isPlainObject(profile) && (
+      !arrayWithinLimit(profile.favoriteActivities, DATA_LIMITS.persistedFavorites)
+      || !arrayWithinLimit(profile.routines, DATA_LIMITS.persistedRoutines)
+    )
+  )) return false;
+  return !containsOversizedString(data, DATA_LIMITS.persistedTextLength);
 }
 
 function normalizeSettings(value, fallback) {
@@ -126,7 +150,7 @@ function normalizeSettings(value, fallback) {
 
 function normalizeProfiles(value, fallbacks, activityIds) {
   const fallback = fallbacks[0];
-  const candidates = Array.isArray(value) ? value.slice(0, DATA_LIMITS.profiles) : [];
+  const candidates = Array.isArray(value) ? value.slice(0, DATA_LIMITS.persistedProfiles) : [];
   const profiles = uniqueById(candidates.map((profile) => normalizeProfile(profile, fallback, activityIds)));
   if (profiles.length) return profiles;
   return fallbacks.map((profile) => normalizeProfile(profile, profile, activityIds));
@@ -138,22 +162,22 @@ function normalizeProfile(value, fallback, activityIds) {
   if (!id) return null;
   return {
     id,
-    name: boundedString(value.name, fallback.name, DATA_LIMITS.profileNameLength),
-    avatar: boundedString(value.avatar, fallback.avatar, DATA_LIMITS.emojiLength),
+    name: boundedString(value.name, fallback.name, DATA_LIMITS.persistedTextLength),
+    avatar: boundedString(value.avatar, fallback.avatar, DATA_LIMITS.persistedTextLength),
     ageMode: enumValue(value.ageMode, AGE_MODE_VALUES, fallback.ageMode),
     preferredLanguage: nullableLanguage(value.preferredLanguage, fallback.preferredLanguage),
     favoriteActivities: normalizeIdList(
       value.favoriteActivities,
       fallback.favoriteActivities,
-      DATA_LIMITS.favorites,
+      DATA_LIMITS.persistedFavorites,
       activityIds
     ),
-    routines: normalizeIdList(value.routines, fallback.routines, DATA_LIMITS.routines)
+    routines: normalizeIdList(value.routines, fallback.routines, DATA_LIMITS.persistedRoutines)
   };
 }
 
 function normalizeActivities(value, fallbacks) {
-  const candidates = Array.isArray(value) ? value.slice(0, DATA_LIMITS.activities) : [];
+  const candidates = Array.isArray(value) ? value.slice(0, DATA_LIMITS.persistedActivities) : [];
   const activities = uniqueById(candidates.map((activity) => normalizeActivity(activity)));
   if (activities.length) return activities;
   return fallbacks.map((activity) => normalizeActivity(activity));
@@ -183,16 +207,16 @@ function normalizeActivity(value) {
   return {
     id,
     name: {
-      es: boundedString(names.es, fallback.name.es, DATA_LIMITS.localizedNameLength),
-      en: boundedString(names.en, fallback.name.en, DATA_LIMITS.localizedNameLength)
+      es: boundedString(names.es, fallback.name.es, DATA_LIMITS.persistedTextLength),
+      en: boundedString(names.en, fallback.name.en, DATA_LIMITS.persistedTextLength)
     },
     durationSeconds: integerValue(
       value.durationSeconds,
       fallback.durationSeconds,
       1,
-      DATA_LIMITS.timerDurationSeconds
+      DATA_LIMITS.activityDurationSeconds
     ),
-    emoji: boundedString(value.emoji, fallback.emoji, DATA_LIMITS.emojiLength),
+    emoji: boundedString(value.emoji, fallback.emoji, DATA_LIMITS.persistedTextLength),
     favorite: booleanValue(value.favorite, fallback.favorite),
     color: enumValue(value.color, ACTIVITY_COLORS, fallback.color),
     phraseKey: safeId(value.phraseKey, fallback.phraseKey),
@@ -209,7 +233,7 @@ function normalizeCountdownPreferences(value, fallback) {
   return {
     lastUsedJourney: enumValue(source.lastUsedJourney, JOURNEY_IDS, fallback.lastUsedJourney),
     defaultVisual: enumValue(source.defaultVisual, COUNTDOWN_VISUAL_VALUES, fallback.defaultVisual),
-    lastLabel: boundedString(source.lastLabel, fallback.lastLabel, DATA_LIMITS.labelLength)
+    lastLabel: boundedString(source.lastLabel, fallback.lastLabel, DATA_LIMITS.persistedTextLength)
   };
 }
 
@@ -232,12 +256,12 @@ function normalizeHistoryItem(value, activeProfileId, profileIds) {
     completedAt: new Date(value.completedAt).toISOString(),
     profileId: profileIds.has(profileId) ? profileId : activeProfileId,
     type: enumValue(value.type, TIMER_TYPE_VALUES, TIMER_TYPES.countdown),
-    name: boundedString(value.name, "", DATA_LIMITS.labelLength),
+    name: boundedString(value.name, "", DATA_LIMITS.persistedTextLength),
     plannedDurationSeconds: integerValue(
       value.plannedDurationSeconds,
       1,
       1,
-      DATA_LIMITS.timerDurationSeconds
+      DATA_LIMITS.activeTimerDurationSeconds
     ),
     completedReason: enumValue(value.completedReason, HISTORY_REASON_VALUES, HISTORY_REASONS.time)
   };
@@ -248,10 +272,35 @@ function normalizeActiveTimer(value, activityIds) {
   const id = safeId(value.id, null);
   const type = enumValue(value.type, TIMER_TYPE_VALUES, null);
   const status = enumValue(value.status, TIMER_STATUS_VALUES, null);
-  const startedAt = finiteNumber(value.startedAt, null);
-  const endsAt = finiteNumber(value.endsAt, null);
-  const durationSeconds = integerValue(value.durationSeconds, null, 1, DATA_LIMITS.timerDurationSeconds);
-  if (!id || !type || !status || startedAt === null || endsAt === null || durationSeconds === null) return null;
+  const startedAt = safeTimestamp(value.startedAt);
+  const endsAt = safeTimestamp(value.endsAt);
+  const durationSeconds = integerInRange(
+    value.durationSeconds,
+    1,
+    DATA_LIMITS.activeTimerDurationSeconds
+  );
+  const totalPausedMs = value.totalPausedMs == null
+    ? 0
+    : integerInRange(value.totalPausedMs, 0, Number.MAX_SAFE_INTEGER);
+  if (
+    !id
+    || !type
+    || !status
+    || startedAt === null
+    || endsAt === null
+    || durationSeconds === null
+    || totalPausedMs === null
+  ) return null;
+
+  const now = Date.now();
+  const expectedEndsAt = startedAt + durationSeconds * 1000 + totalPausedMs;
+  if (
+    startedAt < TIMER_LIMITS.minPersistedTimestampMs
+    || startedAt > now + TIMER_LIMITS.maxFutureStartSkewMs
+    || endsAt < startedAt
+    || !Number.isSafeInteger(expectedEndsAt)
+    || endsAt !== expectedEndsAt
+  ) return null;
 
   const activityId = nullableId(value.activityId);
   const journeyId = nullableEnum(value.journeyId, JOURNEY_IDS);
@@ -259,25 +308,43 @@ function normalizeActiveTimer(value, activityIds) {
   if (type === TIMER_TYPES.activity && (!activityId || !activityIds.has(activityId))) return null;
   if (type === TIMER_TYPES.countdown && (!journeyId || !visual)) return null;
 
-  const pausedAt = value.pausedAt === null ? null : finiteNumber(value.pausedAt, null);
+  const pausedAt = value.pausedAt === null ? null : safeTimestamp(value.pausedAt);
+  if (
+    pausedAt !== null
+    && (
+      pausedAt < startedAt
+      || pausedAt > endsAt
+      || pausedAt > now + TIMER_LIMITS.maxFutureStartSkewMs
+    )
+  ) return null;
+  if (status === TIMER_STATUS.running && pausedAt !== null) return null;
   if (status === TIMER_STATUS.paused && pausedAt === null) return null;
+  if (status === TIMER_STATUS.completed && pausedAt !== null) return null;
+  const elapsedReference = status === TIMER_STATUS.paused ? pausedAt : now;
+  if (totalPausedMs > Math.max(0, elapsedReference - startedAt)) return null;
   const completedReason = value.completedReason === null
     ? null
     : enumValue(value.completedReason, HISTORY_REASON_VALUES, null);
   if (status === TIMER_STATUS.completed && !completedReason) return null;
+  if (status !== TIMER_STATUS.completed && completedReason !== null) return null;
+  if (
+    status === TIMER_STATUS.completed
+    && completedReason === HISTORY_REASONS.time
+    && endsAt > now + TIMER_LIMITS.maxFutureStartSkewMs
+  ) return null;
 
   return {
     id,
     type,
-    name: boundedString(value.name, "", DATA_LIMITS.labelLength),
-    label: boundedString(value.label, "", DATA_LIMITS.labelLength),
+    name: boundedString(value.name, "", DATA_LIMITS.persistedTextLength),
+    label: boundedString(value.label, "", DATA_LIMITS.persistedTextLength),
     activityId: type === TIMER_TYPES.activity ? activityId : null,
     journeyId: type === TIMER_TYPES.countdown ? journeyId : null,
     visual: type === TIMER_TYPES.countdown ? visual : null,
     startedAt,
     durationSeconds,
     pausedAt,
-    totalPausedMs: integerValue(value.totalPausedMs, 0, 0, Number.MAX_SAFE_INTEGER),
+    totalPausedMs,
     endsAt,
     status,
     completedReason,
@@ -303,24 +370,24 @@ function isValidSettingsInput(value) {
 function isValidProfileInput(value) {
   return isPlainObject(value)
     && Boolean(safeId(value.id, null))
-    && isBoundedString(value.name, DATA_LIMITS.profileNameLength, true)
-    && isBoundedString(value.avatar, DATA_LIMITS.emojiLength)
+    && isBoundedString(value.name, DATA_LIMITS.persistedTextLength, true)
+    && isBoundedString(value.avatar, DATA_LIMITS.persistedTextLength)
     && AGE_MODE_VALUES.has(value.ageMode)
     && (value.preferredLanguage === null || LANGUAGE_VALUES.has(value.preferredLanguage))
-    && isIdArray(value.favoriteActivities, DATA_LIMITS.favorites)
-    && isIdArray(value.routines, DATA_LIMITS.routines);
+    && isIdArray(value.favoriteActivities, DATA_LIMITS.persistedFavorites)
+    && isIdArray(value.routines, DATA_LIMITS.persistedRoutines);
 }
 
 function isValidActivityInput(value) {
   return isPlainObject(value)
     && Boolean(safeId(value.id, null))
     && isPlainObject(value.name)
-    && isBoundedString(value.name.es, DATA_LIMITS.localizedNameLength, true)
-    && isBoundedString(value.name.en, DATA_LIMITS.localizedNameLength, true)
+    && isBoundedString(value.name.es, DATA_LIMITS.persistedTextLength, true)
+    && isBoundedString(value.name.en, DATA_LIMITS.persistedTextLength, true)
     && Number.isInteger(value.durationSeconds)
     && value.durationSeconds >= 1
-    && value.durationSeconds <= DATA_LIMITS.timerDurationSeconds
-    && isBoundedString(value.emoji, DATA_LIMITS.emojiLength)
+    && value.durationSeconds <= DATA_LIMITS.activityDurationSeconds
+    && isBoundedString(value.emoji, DATA_LIMITS.persistedTextLength)
     && typeof value.favorite === "boolean"
     && ACTIVITY_COLORS.has(value.color)
     && Boolean(safeId(value.phraseKey, null))
@@ -335,7 +402,7 @@ function isValidCountdownPreferencesInput(value) {
   return isPlainObject(value)
     && JOURNEY_IDS.has(value.lastUsedJourney)
     && COUNTDOWN_VISUAL_VALUES.has(value.defaultVisual)
-    && isBoundedString(value.lastLabel, DATA_LIMITS.labelLength);
+    && isBoundedString(value.lastLabel, DATA_LIMITS.persistedTextLength);
 }
 
 function isValidHistoryInput(value, profileIds) {
@@ -344,10 +411,10 @@ function isValidHistoryInput(value, profileIds) {
     && isValidDate(value.completedAt)
     && profileIds.has(value.profileId)
     && TIMER_TYPE_VALUES.has(value.type)
-    && isBoundedString(value.name, DATA_LIMITS.labelLength)
+    && isBoundedString(value.name, DATA_LIMITS.persistedTextLength)
     && Number.isInteger(value.plannedDurationSeconds)
     && value.plannedDurationSeconds >= 1
-    && value.plannedDurationSeconds <= DATA_LIMITS.timerDurationSeconds
+    && value.plannedDurationSeconds <= DATA_LIMITS.activeTimerDurationSeconds
     && HISTORY_REASON_VALUES.has(value.completedReason);
 }
 
@@ -417,6 +484,19 @@ function isBoundedString(value, maxLength, requireContent = false) {
     && (!requireContent || value.trim().length > 0);
 }
 
+function arrayWithinLimit(value, maxLength) {
+  return !Array.isArray(value) || value.length <= maxLength;
+}
+
+function containsOversizedString(value, maxLength, seen = new WeakSet()) {
+  if (typeof value === "string") return value.length > maxLength;
+  if (!value || typeof value !== "object") return false;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  const values = Array.isArray(value) ? value : Object.values(value);
+  return values.some((item) => containsOversizedString(item, maxLength, seen));
+}
+
 function booleanValue(value, fallback) {
   return typeof value === "boolean" ? value : fallback;
 }
@@ -426,8 +506,12 @@ function integerValue(value, fallback, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-function finiteNumber(value, fallback) {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+function integerInRange(value, min, max) {
+  return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
+}
+
+function safeTimestamp(value) {
+  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function enumValue(value, allowed, fallback) {

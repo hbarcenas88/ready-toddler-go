@@ -1,6 +1,13 @@
-import { HISTORY_REASONS, STORAGE, TIMER_LIMITS, TIMER_STATUS, TIMER_TYPES } from "./config.js";
-import { getState, setData, setScreen, setTimerRuntime } from "./state.js";
-import { saveData } from "./storage.js";
+import {
+  DATA_LIMITS,
+  HISTORY_REASONS,
+  STORAGE,
+  TIMER_LIMITS,
+  TIMER_STATUS,
+  TIMER_TYPES
+} from "./config.js";
+import { persistCurrentData } from "./persistence.js";
+import { getState, setScreen, setTimerRuntime } from "./state.js";
 import { vibrateCompletion, playAppSound } from "./sounds.js";
 import { SOUND, APP_SCREENS } from "./config.js";
 import { releaseWakeLock, requestWakeLock } from "./pwa.js";
@@ -20,7 +27,7 @@ export function startTimer(timerInput) {
   startInProgress = true;
 
   const now = Date.now();
-  const durationSeconds = clampDuration(timerInput.durationSeconds);
+  const durationSeconds = clampDuration(timerInput.durationSeconds, timerInput.type);
   const activeTimer = {
     id: `timer-${now}`,
     type: timerInput.type,
@@ -41,8 +48,11 @@ export function startTimer(timerInput) {
 
   state.data.activeTimer = activeTimer;
   resetTimerAudioFlags(activeTimer.id);
-  saveData(state.data);
-  setData(state.data);
+  if (!persistCurrentData()) {
+    resetTimerAudioFlags();
+    startInProgress = false;
+    return;
+  }
   setScreen(APP_SCREENS.timer);
   playAppSound(SOUND.ids.start);
   requestWakeLock(state.data.settings.keepScreenAwake);
@@ -97,7 +107,12 @@ export function pauseTimer() {
   const state = getState();
   const timer = state.data.activeTimer;
   if (!timer || timer.status !== TIMER_STATUS.running) return;
-  timer.pausedAt = Date.now();
+  const now = Date.now();
+  if (now >= timer.endsAt) {
+    completeTimer(HISTORY_REASONS.time);
+    return;
+  }
+  timer.pausedAt = now;
   timer.status = TIMER_STATUS.paused;
   saveAndRefresh();
   stopTicker();
@@ -108,12 +123,13 @@ export function resumeTimer() {
   const timer = state.data.activeTimer;
   if (!timer || timer.status !== TIMER_STATUS.paused) return;
   const now = Date.now();
+  if (now < timer.pausedAt) return;
   const pausedMs = now - timer.pausedAt;
   timer.totalPausedMs += pausedMs;
   timer.endsAt += pausedMs;
   timer.pausedAt = null;
   timer.status = TIMER_STATUS.running;
-  saveAndRefresh();
+  if (!saveAndRefresh()) return;
   startTicker();
 }
 
@@ -130,7 +146,7 @@ export function restartTimer() {
   timer.completedReason = null;
   timer.screenLocked = false;
   resetTimerAudioFlags(timer.id);
-  saveAndRefresh();
+  if (!saveAndRefresh()) return;
   requestWakeLock(state.data.settings.keepScreenAwake);
   startTicker();
 }
@@ -139,12 +155,15 @@ export function addOneMinute() {
   const state = getState();
   const timer = state.data.activeTimer;
   if (!timer || timer.status === TIMER_STATUS.completed) return;
+  const availableSeconds = DATA_LIMITS.activeTimerDurationSeconds - timer.durationSeconds;
+  const addedSeconds = Math.min(TIMER_LIMITS.addMinuteSeconds, Math.max(0, availableSeconds));
+  if (!addedSeconds) return;
   ensureTimerAudioFlags(timer);
-  timer.durationSeconds += TIMER_LIMITS.addMinuteSeconds;
-  timer.endsAt += TIMER_LIMITS.addMinuteSeconds * 1000;
+  timer.durationSeconds += addedSeconds;
+  timer.endsAt += addedSeconds * 1000;
   const remainingSeconds = Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000));
   if (remainingSeconds > 10) timerAudioFlags.almostDonePlayed = false;
-  saveAndRefresh();
+  if (!saveAndRefresh()) return;
   if (timer.status === TIMER_STATUS.running) startTicker();
 }
 
@@ -155,10 +174,14 @@ export function completeTimer(reason = HISTORY_REASONS.early) {
   ensureTimerAudioFlags(timer);
   timer.status = TIMER_STATUS.completed;
   timer.completedReason = reason;
+  timer.pausedAt = null;
   timer.screenLocked = false;
   addHistory(state.data, timer, reason);
-  saveData(state.data);
-  setData(state.data);
+  if (!persistCurrentData()) {
+    stopTicker();
+    releaseWakeLock();
+    return;
+  }
   setTimerRuntime(runtimeFrom(timer, 0));
   stopTicker();
   releaseWakeLock();
@@ -174,9 +197,12 @@ export function finishAndGoHome() {
   stopTicker();
   state.data.activeTimer = null;
   resetTimerAudioFlags();
-  saveData(state.data);
-  setData(state.data);
+  const persisted = persistCurrentData();
   releaseWakeLock();
+  if (!persisted) {
+    setScreen(APP_SCREENS.home);
+    return;
+  }
   setScreen(APP_SCREENS.home);
 }
 
@@ -197,10 +223,12 @@ export function setScreenLocked(locked) {
 }
 
 function saveAndRefresh() {
-  const state = getState();
-  saveData(state.data);
-  setData(state.data);
+  if (!persistCurrentData()) {
+    recalculateTimer();
+    return false;
+  }
   recalculateTimer();
+  return true;
 }
 
 function resetTimerAudioFlags(timerId = null) {
@@ -249,6 +277,9 @@ function addHistory(data, timer, reason) {
   ].slice(0, STORAGE.historyLimit);
 }
 
-function clampDuration(seconds) {
-  return Math.max(1, Math.min(seconds, TIMER_LIMITS.maxDurationMinutes * 60));
+function clampDuration(seconds, type) {
+  const maximum = type === TIMER_TYPES.activity
+    ? DATA_LIMITS.activityDurationSeconds
+    : DATA_LIMITS.editableActivityDurationSeconds;
+  return Math.max(1, Math.min(seconds, maximum));
 }

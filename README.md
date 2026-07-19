@@ -30,7 +30,7 @@ http://127.0.0.1:8809/
 
 ## PWA install
 
-In Chrome or Edge, open the local or published HTTPS URL and use the browser install option. After the first successful load, the service worker caches the app shell and local assets so the app can reload offline.
+In Chrome or Edge, open the local or published HTTPS URL and use the browser install option. After the first successful load, the service worker caches the app shell and local assets so the app can reload offline. Shell installation is atomic: every listed cached file is fetched fresh, and an incomplete new shell does not replace the previous worker.
 
 ## Publish with GitHub Pages
 
@@ -85,6 +85,8 @@ Export creates a JSON file with app name, data version, exported timestamp, sett
 
 Import validates that the file belongs to Ready, Toddler, Go! and matches the current data version before replacing local data. Assets, browser cache, service workers, icons, images, and sound files are not exported.
 
+If local storage contains corrupt, unsafe, newer, or otherwise incompatible data, the app leaves the raw value untouched, shows a persistent recovery warning, blocks ordinary saves, and offers the original raw value as a download. Only an explicitly confirmed Reset or Import may replace that key.
+
 ## Folder structure
 
 ```text
@@ -94,6 +96,10 @@ Import validates that the file belongs to Ready, Toddler, Go! and matches the cu
 /src
   app.js
   config.js
+  dataSchema.js
+  html.js
+  persistence.js
+  startup.js
   state.js
   storage.js
   seedData.js

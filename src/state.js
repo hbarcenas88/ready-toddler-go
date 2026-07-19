@@ -7,6 +7,7 @@ const state = {
   bottomSheetOpen: false,
   modal: null,
   toast: "",
+  storageRecovery: null,
   timerRuntime: {
     remainingSeconds: 0,
     progress: 0,
@@ -66,6 +67,11 @@ export function setToast(message) {
       notify();
     }
   }, 2600);
+}
+
+export function setStorageRecovery(recovery) {
+  state.storageRecovery = recovery;
+  notify();
 }
 
 export function setTimerRuntime(runtime) {

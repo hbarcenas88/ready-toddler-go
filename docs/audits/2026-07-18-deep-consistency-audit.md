@@ -13,14 +13,24 @@ Esta auditoría agregó únicamente documentación. No cambió código, assets, 
 
 ## Actualización de implementación — Gate A
 
-Estado al 2026-07-18: implementado y verificado en el working tree, todavía sin commit ni push. La auditoría original que sigue debajo conserva el baseline `1.0.7`; el cambio propuesto coordina app y cache en `1.0.8`.
+Estado al 2026-07-18: Gate A fue commiteado como `968d70f`, publicado en `codex/gate-a` y abierto como draft PR #1. La corrección post-review autorizada permanece sin commit/push en el working tree y coordina app/cache en `1.0.11`. La auditoría original que sigue debajo conserva el baseline `1.0.7`.
 
-- **P0-1 resuelto en el working tree:** startup reconcilia el runtime antes de elegir pantalla y restaura timers `running`, `paused` y `completed`. Un timer vencido durante ausencia se completa una sola vez; dos inicializaciones dejan exactamente una entrada de historial.
-- **P0-2 resuelto en el working tree:** normalización por allowlist, validación estricta de import, límites centralizados, escape único de texto/atributos y CSP local-only. Un JSON estructuralmente inválido no reemplazó perfil, idioma ni historial en el origen aislado.
-- **Red de seguridad añadida:** 14 pruebas Node sin dependencias cubren namespace/storage scoped, un solo intervalo, paridad ES/EN, assets/módulos precacheados, versiones, recuperación de timer, schema/round-trip, render hostil y CSP.
-- **Aceptación de navegador:** reload running y paused volvió al timer; `+1`, pausa/reanudar, final temprano y final por tiempo funcionaron; dos reloads del estado completado no duplicaron historial; `<b>Peque</b>` se mostró como texto y creó cero nodos inyectados; el reload offline funcionó con el servidor apagado y no hubo warnings/errors de consola.
-- **Responsive:** 390 y 430 px no presentaron overflow. En 360 px existe un overflow horizontal preexistente de 21–22 px causado por `.topbar .icon-row`; Gate A no modificó CSS y no lo corrige incidentalmente. Queda registrado para el milestone visual centralizado.
-- **Límites vigentes:** no se probó upgrade PWA ni audio/wake lock en el teléfono real; la estrategia avanzada del service worker sigue siendo P1-5. Los P1/P2 restantes permanecen abiertos.
+- **P0-1 resuelto en Gate A:** startup reconcilia el runtime antes de elegir pantalla y restaura timers `running`, `paused` y `completed`. Un timer vencido durante ausencia se completa una sola vez; dos inicializaciones dejan exactamente una entrada de historial.
+- **P0-2 resuelto en Gate A:** normalización por allowlist, validación estricta de import, límites centralizados, escape único de texto/atributos y CSP local-only. Un JSON estructuralmente inválido no reemplazó perfil, idioma ni historial en el origen aislado.
+- **Red de seguridad ampliada:** 42 pruebas Node sin dependencias cubren además storage futuro/corrupto/vacío/unsafe no reescribible, recovery persistente, export normalizado, texto y colecciones legacy no truncadas, coherencia temporal del timer, segundos arbitrarios y precache atómico.
+- **Aceptación de navegador:** reload running y paused volvió al timer; `+1`, pausa/reanudar y final temprano funcionaron; una actividad de 10 segundos conservó exactamente la duración tras editar solo su nombre; el reload offline funcionó con el servidor apagado y un cliente nuevo quedó sin warnings/errors.
+- **Responsive:** la corrida inicial encontró 21–22 px de overflow a 360 px y ninguno a 390/430. Las validaciones calibradas de Gate A a 360/390/430 CSS px no reprodujeron overflow. El único CSS nuevo corresponde al warning de recovery; la confirmación en dispositivo real sigue pendiente.
+- **Límites vigentes:** se probó localmente upgrade desde un cache anterior inconsistente a `1.0.11`, pero no instalación/upgrade ni audio/wake lock en el teléfono real. El fallback por tipo y lifetime del cache runtime siguen en P1-5.
+
+### Corrección técnica post-review
+
+- Una versión distinta de `STORAGE.dataVersion`, un JSON corrupto —incluido `""`— o datos sobre un techo duro permanece byte por byte en `rtg:app:v1`; recovery bloquea writes, revierte cambios temporales y ofrece respaldo raw.
+- La UI consume límites editables desde `config.js`; el schema usa techos persistidos separados para conservar texto y colecciones legacy, y todo export/write ordinario se normaliza por allowlist.
+- `activeTimer` valida enteros seguros, orden temporal, ecuación de deadline, pausa acumulada acotada y campos permitidos por estado; pausar vencido completa y un reloj hacia atrás no resta pausa.
+- Actividades nuevas siguen limitadas a 60 minutos; una actividad legacy válida de 1 segundo a 24 horas conserva su valor y el runtime ya no la trunca. `+1` queda acotado al máximo persistible.
+- `seedData.js` consume `STORAGE.dataVersion`; no mantiene un segundo literal de versión.
+- **Browser post-review:** reload running/paused, `+1`, final temprano y edición legacy de 10 segundos pasaron; límites 80/160/120/16 aparecieron en los formularios; 360/390/430 no mostraron overflow.
+- **PWA post-review:** el navegador reprodujo una pantalla blanca por mezcla de módulos cacheados; `1.0.11` cambió install a un lote completo con requests frescos. El mismo cliente actualizó a shell consistente, un cliente nuevo tuvo consola limpia y Home recargó offline con Python detenido.
 
 Comando de evidencia:
 
@@ -32,7 +42,7 @@ node --test --test-isolation=none --test-concurrency=1 tests/*.test.mjs
 
 - Lectura completa de los diez archivos de `migration_handoff/` antes de cualquier edición.
 - Diagnóstico Git y entorno de solo lectura.
-- Lectura completa de HTML, manifest, service worker, 12 módulos JS y cuatro CSS.
+- Lectura completa de HTML, manifest, service worker, 15 módulos JS y cuatro CSS.
 - Inventario de imports, funciones, estado, i18n, valores repetidos, assets y sonidos.
 - Flujos aislados en `http://127.0.0.1:8810`, sin tocar producción ni el teléfono.
 - Pruebas a 360, 390 y 430 px.
@@ -43,12 +53,14 @@ Limitaciones:
 
 - no se modificó ni inspeccionó el localStorage del teléfono;
 - la usuaria confirmó que no existe JSON de respaldo para importar;
-- no se completó una prueba de upgrade PWA en dispositivo real;
+- no se completó una prueba de instalación/upgrade PWA en dispositivo real;
 - la consulta CLI al remoto falló por credenciales Schannel;
 - delete de actividad requiere confirmación manual porque la automatización no activó el control destructivo;
 - no existe suite automatizada instalada.
 
-## Estado confirmado
+## Estado confirmado al inicio de la migración
+
+La tabla siguiente conserva el baseline previo a Gate A. El estado vigente de rama, commit, PR y versión está registrado en “Actualización de implementación — Gate A”.
 
 | Área | Estado |
 |---|---|
@@ -69,7 +81,7 @@ Limitaciones:
 
 ### Git
 
-El ref local y el ref remoto almacenado coincidían en el mismo commit. Esto no equivale a una verificación fresca del servidor: `git ls-remote --heads origin` devolvió `SEC_E_NO_CREDENTIALS`. El helper de credenciales está configurado, pero esta sesión no tiene credencial Schannel utilizable.
+En el diagnóstico inicial, el ref local y el ref remoto almacenado coincidían en el mismo commit, pero `git ls-remote --heads origin` devolvió `SEC_E_NO_CREDENTIALS`. Esa limitación quedó superada después: la rama `codex/gate-a` se publicó y el draft PR #1 se creó correctamente.
 
 `git diff --check` no mostró errores de whitespace; sí avisos esperables por `core.autocrlf=true` sobre conversión LF→CRLF cuando Git vuelva a tocar archivos.
 
@@ -112,7 +124,7 @@ Estos resultados son baseline, no sustituyen pruebas de regresión después de u
 
 ## Hallazgos y fixes concretos
 
-### P0-1 — Timer activo invisible o bloqueado tras reload — resuelto en Gate A sin commit
+### P0-1 — Timer activo invisible o bloqueado tras reload — resuelto en Gate A
 
 **Evidencia.** `src/app.js:9-20` decide Onboarding/Home antes de `initializeTimerRuntime()`. El runtime se recupera, pero la pantalla no. En navegador:
 
@@ -133,7 +145,7 @@ Estos resultados son baseline, no sustituyen pruebas de regresión después de u
 
 **Aceptación.** Los cuatro estados se restauran correctamente, historial no duplica y siempre existe una salida visible.
 
-### P0-2 — Import/persistencia pueden inyectar HTML ejecutable — resuelto en Gate A sin commit
+### P0-2 — Import/persistencia pueden inyectar HTML ejecutable — resuelto en Gate A
 
 **Evidencia.** Una prueba guardó el nombre inocuo `<b>Peque</b>` y Home creó un nodo `<b>`, confirmando interpretación HTML. `renderApp()` reemplaza `root.innerHTML` (`src/ui.js:56-75`) y varias plantillas interpolan perfil/actividad sin `escapeHtml`. `validateImport()` (`src/storage.js:88-98`) solo verifica forma superficial; objetos vacíos de perfil/actividad fueron aceptados. `replaceData()` conserva propiedades inesperadas mediante spread amplio.
 
@@ -183,11 +195,11 @@ Estos resultados son baseline, no sustituyen pruebas de regresión después de u
 
 **Aceptación.** Tras restaurar, la UI explica y reactiva audio con un toque; nunca promete sonido silenciosamente.
 
-### P1-5 — Service worker puede activar un shell incompleto
+### P1-5 — Estrategia avanzada del service worker — mitigación parcial en Gate A
 
-**Evidencia.** La simulación hizo fallar `./src/ui.js`; install resolvió porque cada asset se captura como opcional. Fetch offline de una imagen devolvió `index.html`. La escritura runtime de cache no está ligada a `event.waitUntil()` (`service-worker.js:43-90`).
+**Evidencia.** La simulación original hizo fallar `./src/ui.js`; install resolvió porque cada asset se capturaba como opcional. En aceptación posterior, un cliente recibió `persistence.js` nuevo y `state.js` viejo y quedó en blanco. Gate A corrigió esta parte con `cache.addAll()` y requests `cache: "reload"`; el upgrade local y reload offline pasaron. Aún quedan abiertos el fallback HTML para requests no-documento y la escritura runtime sin `event.waitUntil()`.
 
-**Fix listo para implementar.** Separar `CRITICAL_SHELL` y `OPTIONAL_ASSETS`; fallar install si falta lo crítico; fallback HTML solo para `request.mode === "navigate"`/document; estrategia por tipo; mantener `cache.put` vivo; pruebas VM y navegador.
+**Fix restante listo para implementar.** Separar explícitamente `CRITICAL_SHELL` y `OPTIONAL_ASSETS` si se desean opcionales; limitar fallback HTML a `request.mode === "navigate"`/document; estrategia por tipo; mantener `cache.put` vivo; pruebas VM y navegador.
 
 **Aceptación.** Un JS crítico ausente conserva el worker anterior; imágenes/audio offline nunca reciben HTML; update completo activa y limpia solo caches propios.
 
@@ -254,7 +266,7 @@ Casos confirmados:
 - `renderActivityCard()` V1 está muerto; V2 es el consumidor real.
 - arrays mutables de perfil default pueden compartirse entre instancias por spread superficial.
 - animación `pop` puede sobrescribir el `translateX(-50%)` de celebración.
-- storage corrupto cae a defaults sin mensaje/recuperación exportable.
+- ~~storage corrupto cae a defaults sin mensaje/recuperación exportable~~ — resuelto en Gate A con recovery persistente y respaldo raw.
 - `startInProgress` debe limpiarse en `finally` ante excepción síncrona.
 
 Resolver únicamente dentro del milestone dueño y con regresión; no hacer un “cleanup” transversal.
@@ -339,20 +351,20 @@ Cada milestone requiere plan breve, autorización, cambio enfocado, pruebas y au
 
 ## Riesgos que bloquean continuar
 
-Bloquean implementar el rediseño con seguridad:
+Los tres bloqueos originales de Gate A ya tienen implementación, regresiones y aceptación local. Antes de merge o de iniciar Modo para mostrar todavía bloquean:
 
-1. P0 de recuperación de timer.
-2. P0 de render/import inseguro.
-3. Ausencia de regresiones automáticas para contratos transversales.
+1. obtener autorización separada de commit/push para el patch correctivo;
+2. revalidar el draft PR después de publicar ese commit;
+3. mantener el PR en draft hasta una decisión explícita de merge.
 
-No bloquean trabajar localmente, pero sí publicar/validar por completo:
+No bloquean trabajar localmente, pero siguen pendientes en milestones posteriores:
 
-- credenciales GitHub no disponibles para comparación remota fresca o push;
-- PWA upgrade/audio/wake lock pendientes en dispositivo real;
-- assets por capas del avioncito todavía no definidos.
+- instalación/upgrade PWA, audio y wake lock en dispositivo real;
+- overflow preexistente de 360 px;
+- assets por capas definitivos del avioncito.
 
 ## Próxima tarea propuesta, sin implementar
 
-Preparar el plan técnico de **Gate A** con tests de caracterización primero y dos commits potenciales separados: (1) recuperación idempotente del timer; (2) schema, normalización y render seguro. Después, y solo con esa base pasando, planificar Modo para mostrar.
+Publicar, con autorización, la corrección post-review de Gate A y revalidar el PR draft. Después, planificar **Modo para mostrar** como milestone enfocado; audio/wake lock y rediseño permanecen separados.
 
-Playwright no es obligatorio para Gate A. Se puede empezar con tests Node sin dependencias y el navegador integrado. Si se desea una suite reproducible de viewport/reload/foco, Playwright debe aprobarse como herramienta dev-only en un milestone separado.
+Playwright no es obligatorio para este cierre. El navegador integrado y los tests Node cubren el alcance actual; una instalación Playwright dev-only sigue requiriendo autorización separada.

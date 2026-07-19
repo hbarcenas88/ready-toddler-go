@@ -3,18 +3,49 @@ import assert from "node:assert/strict";
 import {
   APP_INFO,
   COUNTDOWN_VISUALS,
+  DATA_LIMITS,
+  HISTORY_REASONS,
   STORAGE,
   TIMER_STATUS,
   TIMER_TYPES
 } from "../src/config.js";
 import { createDefaultData } from "../src/seedData.js";
+import { isEditableText } from "../src/dataSchema.js";
 import {
+  DATA_LOAD_STATUS,
   exportData,
+  getStoredRawData,
+  loadData,
+  loadDataWithStatus,
   replaceData,
   resetData,
+  saveData,
   validateImport
 } from "../src/storage.js";
 import { installMinimalBrowserEnvironment } from "./helpers/browser-env.mjs";
+
+function countdownTimer(overrides = {}) {
+  const startedAt = Date.now() - 10_000;
+  const durationSeconds = 60;
+  return {
+    id: `timer-${startedAt}`,
+    type: TIMER_TYPES.countdown,
+    name: "Safe timer",
+    label: "Safe timer",
+    activityId: null,
+    journeyId: "puppy-home",
+    visual: COUNTDOWN_VISUALS.journey,
+    startedAt,
+    durationSeconds,
+    pausedAt: null,
+    totalPausedMs: 0,
+    endsAt: startedAt + durationSeconds * 1000,
+    status: TIMER_STATUS.running,
+    completedReason: null,
+    screenLocked: false,
+    ...overrides
+  };
+}
 
 test("import rejects records that only satisfy the old shallow envelope", () => {
   installMinimalBrowserEnvironment();
@@ -42,6 +73,163 @@ test("a valid export round-trips through strict normalization", () => {
 
   const normalized = replaceData(exported);
   assert.deepEqual(normalized, original);
+});
+
+test("an export preserves legacy text above current editor limits", () => {
+  installMinimalBrowserEnvironment();
+  const original = createDefaultData("en");
+  original.profiles[0].name = "p".repeat(DATA_LIMITS.profileNameLength + 1);
+  original.activities[0].name.es = "a".repeat(DATA_LIMITS.localizedNameLength + 1);
+  original.activities[0].name.en = "b".repeat(DATA_LIMITS.localizedNameLength + 1);
+  original.countdownPreferences.lastLabel = "l".repeat(DATA_LIMITS.labelLength + 1);
+
+  const exported = exportData(original);
+  assert.equal(validateImport(exported), true);
+
+  const normalized = replaceData(exported);
+  assert.equal(normalized.profiles[0].name, original.profiles[0].name);
+  assert.deepEqual(normalized.activities[0].name, original.activities[0].name);
+  assert.equal(
+    normalized.countdownPreferences.lastLabel,
+    original.countdownPreferences.lastLabel
+  );
+});
+
+test("export normalizes invalid in-memory values before producing a backup", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.useMode = "not-a-mode";
+  data.activities[0].durationSeconds = DATA_LIMITS.activityDurationSeconds + 1;
+
+  const exported = exportData(data);
+
+  assert.equal(validateImport(exported), true);
+  assert.notEqual(exported.settings.useMode, "not-a-mode");
+  assert.equal(exported.activities[0].durationSeconds, DATA_LIMITS.activityDurationSeconds);
+});
+
+test("editable text accepts the configured maximum and rejects max plus one", () => {
+  assert.equal(isEditableText("x".repeat(DATA_LIMITS.profileNameLength), DATA_LIMITS.profileNameLength), true);
+  assert.equal(isEditableText("x".repeat(DATA_LIMITS.profileNameLength + 1), DATA_LIMITS.profileNameLength), false);
+  const legacyValue = "x".repeat(DATA_LIMITS.profileNameLength + 1);
+  assert.equal(
+    isEditableText(legacyValue, DATA_LIMITS.profileNameLength, false, legacyValue),
+    true
+  );
+  const unsafeLegacyValue = "x".repeat(DATA_LIMITS.persistedTextLength + 1);
+  assert.equal(
+    isEditableText(
+      unsafeLegacyValue,
+      DATA_LIMITS.profileNameLength,
+      false,
+      unsafeLegacyValue
+    ),
+    false
+  );
+  assert.equal(isEditableText("", DATA_LIMITS.localizedNameLength, true), false);
+});
+
+test("future schema data remains byte-for-byte intact during ordinary load and save", () => {
+  const futureRaw = JSON.stringify({
+    dataVersion: STORAGE.dataVersion + 1,
+    settings: { language: "en", futureSetting: true },
+    futureTopLevel: { keep: true }
+  });
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: futureRaw });
+
+  const loaded = loadData();
+  assert.equal(loaded.dataVersion, STORAGE.dataVersion);
+  assert.equal(storage.getItem(STORAGE.key), futureRaw);
+  assert.equal(saveData(loaded), false);
+  assert.equal(storage.getItem(STORAGE.key), futureRaw);
+});
+
+test("load exposes an unsupported-version recovery status without rewriting storage", () => {
+  const futureRaw = JSON.stringify({ dataVersion: STORAGE.dataVersion + 1, futureValue: "keep" });
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: futureRaw });
+
+  const result = loadDataWithStatus();
+  assert.equal(result.status, DATA_LOAD_STATUS.unsupportedVersion);
+  assert.equal(result.sourceDataVersion, STORAGE.dataVersion + 1);
+  assert.equal(result.data.dataVersion, STORAGE.dataVersion);
+  assert.equal(storage.getItem(STORAGE.key), futureRaw);
+});
+
+test("corrupt JSON remains intact until an explicit replacement", () => {
+  const corruptRaw = "{not-valid-json";
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: corruptRaw });
+
+  const result = loadDataWithStatus();
+  assert.equal(result.status, DATA_LOAD_STATUS.corrupt);
+  assert.equal(saveData(result.data), false);
+  assert.equal(storage.getItem(STORAGE.key), corruptRaw);
+});
+
+test("an existing empty storage value is corrupt data and is never overwritten", () => {
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: "" });
+
+  const result = loadDataWithStatus();
+
+  assert.equal(result.status, DATA_LOAD_STATUS.corrupt);
+  assert.equal(getStoredRawData(), "");
+  assert.equal(saveData(result.data), false);
+  assert.equal(storage.getItem(STORAGE.key), "");
+});
+
+test("an empty current value blocks legacy-key migration", () => {
+  const legacyRaw = JSON.stringify(createDefaultData("en"));
+  const { storage } = installMinimalBrowserEnvironment({
+    [STORAGE.key]: "",
+    [STORAGE.legacyKey]: legacyRaw
+  });
+
+  const result = loadDataWithStatus();
+
+  assert.equal(result.status, DATA_LOAD_STATUS.corrupt);
+  assert.equal(storage.getItem(STORAGE.key), "");
+  assert.equal(storage.getItem(STORAGE.legacyKey), legacyRaw);
+});
+
+test("current-version collections above editor limits round-trip without loss", () => {
+  const original = createDefaultData("en");
+  const base = original.activities[0];
+  while (original.activities.length <= DATA_LIMITS.activities) {
+    const index = original.activities.length;
+    original.activities.push({
+      ...base,
+      id: `legacy-${index}`,
+      name: { es: `Legado ${index}`, en: `Legacy ${index}` },
+      assetId: "activity-placeholder",
+      soundPreference: "default",
+      type: "custom",
+      isDefault: false
+    });
+  }
+  const raw = JSON.stringify(original);
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: raw });
+
+  const loaded = loadDataWithStatus();
+  assert.equal(loaded.status, DATA_LOAD_STATUS.current);
+  assert.equal(loaded.data.activities.length, DATA_LIMITS.activities + 1);
+
+  const exported = exportData(loaded.data);
+  assert.equal(validateImport(exported), true);
+  assert.equal(exported.activities.length, DATA_LIMITS.activities + 1);
+  assert.equal(saveData(loaded.data), true);
+  assert.equal(JSON.parse(storage.getItem(STORAGE.key)).activities.length, DATA_LIMITS.activities + 1);
+});
+
+test("data beyond a persisted safety ceiling is quarantined without rewriting raw storage", () => {
+  const original = createDefaultData("en");
+  original.profiles[0].name = "x".repeat(DATA_LIMITS.persistedTextLength + 1);
+  const raw = JSON.stringify(original);
+  const { storage } = installMinimalBrowserEnvironment({ [STORAGE.key]: raw });
+
+  const loaded = loadDataWithStatus();
+
+  assert.equal(loaded.status, DATA_LOAD_STATUS.unsafeData);
+  assert.equal(saveData(loaded.data), false);
+  assert.equal(storage.getItem(STORAGE.key), raw);
 });
 
 test("replaceData drops unknown properties at every persisted boundary", () => {
@@ -91,6 +279,109 @@ test("malformed active timers are isolated while valid timers survive", () => {
   const normalized = replaceData(validData);
   assert.equal(normalized.activeTimer.id, validData.activeTimer.id);
   assert.equal(normalized.activeTimer.status, TIMER_STATUS.running);
+});
+
+test("active timers reject a deadline unrelated to their duration and pauses", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const startedAt = Date.now() - 10_000;
+  data.activeTimer = countdownTimer({
+    startedAt,
+    endsAt: startedAt + 10 * 365 * 24 * 60 * 60 * 1000
+  });
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("active timers reject timestamps that start far in the future", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const startedAt = Date.now() + 60 * 60 * 1000;
+  data.activeTimer = countdownTimer({
+    startedAt,
+    endsAt: startedAt + 60_000
+  });
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("active timers reject timestamps outside the supported application epoch", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const startedAt = 1;
+  data.activeTimer = countdownTimer({
+    startedAt,
+    endsAt: startedAt + 60_000
+  });
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("paused timers reject a pause timestamp after their deadline", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const timer = countdownTimer({ status: TIMER_STATUS.paused });
+  timer.pausedAt = timer.endsAt + 1;
+  data.activeTimer = timer;
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("paused timers reject accumulated pause time longer than elapsed wall time", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const timer = countdownTimer({
+    status: TIMER_STATUS.paused,
+    totalPausedMs: 10_000
+  });
+  timer.pausedAt = timer.startedAt + 5_000;
+  timer.endsAt += timer.totalPausedMs;
+  data.activeTimer = timer;
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("time-completed timers reject any retained pause timestamp", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const timer = countdownTimer({
+    status: TIMER_STATUS.completed,
+    completedReason: HISTORY_REASONS.time
+  });
+  timer.pausedAt = timer.startedAt + 5_000;
+  data.activeTimer = timer;
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("completed timers reject an impossible retained pause timestamp", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const timer = countdownTimer({
+    status: TIMER_STATUS.completed,
+    completedReason: HISTORY_REASONS.early
+  });
+  timer.pausedAt = timer.endsAt + 1;
+  data.activeTimer = timer;
+
+  assert.equal(replaceData(data).activeTimer, null);
+});
+
+test("temporally coherent paused and completed timers survive normalization", () => {
+  installMinimalBrowserEnvironment();
+  const pausedData = createDefaultData("en");
+  const pausedTimer = countdownTimer({ status: TIMER_STATUS.paused });
+  pausedTimer.pausedAt = pausedTimer.startedAt + 5_000;
+  pausedData.activeTimer = pausedTimer;
+  assert.equal(replaceData(pausedData).activeTimer?.status, TIMER_STATUS.paused);
+
+  const completedData = createDefaultData("en");
+  const completedTimer = countdownTimer({
+    status: TIMER_STATUS.completed,
+    completedReason: HISTORY_REASONS.early
+  });
+  completedData.activeTimer = completedTimer;
+  assert.equal(replaceData(completedData).activeTimer?.status, TIMER_STATUS.completed);
 });
 
 test("replace and reset preserve storage owned by another app", () => {

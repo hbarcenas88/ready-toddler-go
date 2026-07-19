@@ -5,6 +5,7 @@ import {
   COUNTDOWN_LABEL_SUGGESTIONS,
   COUNTDOWN_PRESETS,
   COUNTDOWN_VISUALS,
+  DATA_LIMITS,
   HISTORY_REASONS,
   PIN,
   SOUND,
@@ -14,8 +15,10 @@ import {
   USE_MODES
 } from "./config.js";
 import { getActivityAsset, getJourneyAsset, getJourneyScene, getJourneySceneAsset } from "./assets.js";
+import { isEditableText } from "./dataSchema.js";
 import { escapeAttribute, escapeHtml } from "./html.js";
 import { getActiveLanguage, setActiveLanguage, t } from "./i18n.js";
+import { acceptExplicitReplacement, persistCurrentData } from "./persistence.js";
 import { DEFAULT_JOURNEY_ID, JOURNEYS, ORIGINAL_ACTIVITIES } from "./seedData.js";
 import {
   clearProtectedUnlocks,
@@ -41,12 +44,12 @@ import {
 import {
   exportData,
   getAppStorageSummary,
+  getStoredRawData,
   hasLegacyStorageKey,
   replaceData,
   removeLegacyStorageKey,
   resetData,
   restoreOriginalActivities,
-  saveData,
   validateImport
 } from "./storage.js";
 import { clearAppCaches } from "./pwa.js";
@@ -68,11 +71,30 @@ export function renderApp() {
     : state.screen;
 
   root.innerHTML = `
+    ${renderStorageRecovery(state)}
     ${screen === APP_SCREENS.timer ? renderTimerScreen(state) : renderAppFrame(state, screen)}
     ${state.bottomSheetOpen ? renderBottomSheet() : ""}
     ${state.modal ? renderModal(state.modal) : ""}
     ${state.toast ? `<div class="toast" role="status">${escapeHtml(state.toast)}</div>` : ""}
     ${renderLockOverlay(state)}
+  `;
+}
+
+function renderStorageRecovery(state) {
+  if (!state.storageRecovery) return "";
+  const messageKey = state.storageRecovery.status === "unsupported-version"
+    ? "storageRecoveryUnsupported"
+    : state.storageRecovery.status === "unsafe-data"
+      ? "storageRecoveryUnsafe"
+      : "storageRecoveryCorrupt";
+  return `
+    <aside class="storage-recovery" role="alert">
+      <div>
+        <strong>${escapeHtml(t("storageRecoveryTitle"))}</strong>
+        <p>${escapeHtml(t(messageKey))}</p>
+      </div>
+      <button class="secondary-button" type="button" data-action="export-raw-backup">${escapeHtml(t("exportRawBackup"))}</button>
+    </aside>
   `;
 }
 
@@ -516,8 +538,8 @@ function renderProfileScreen(state) {
     <section class="card grid">
       <h2 class="section-title">${t("childProfile")}</h2>
       <form class="form-grid" data-submit="profile">
-        <label class="field"><span>${t("activityName")}</span><input name="name" value="${escapeAttribute(profile.name)}" placeholder="${escapeAttribute(t("namePlaceholder"))}"></label>
-        <label class="field"><span>${t("avatar")}</span><input name="avatar" value="${escapeAttribute(profile.avatar || "🌈")}" maxlength="4"></label>
+        <label class="field"><span>${t("activityName")}</span><input name="name" value="${escapeAttribute(profile.name)}" placeholder="${escapeAttribute(t("namePlaceholder"))}" maxlength="${DATA_LIMITS.profileNameLength}"></label>
+        <label class="field"><span>${t("avatar")}</span><input name="avatar" value="${escapeAttribute(profile.avatar || "🌈")}" maxlength="${DATA_LIMITS.emojiLength}"></label>
         <label class="field"><span>${t("ageMode")}</span><select name="ageMode"><option value="${AGE_MODES.mini}" ${profile.ageMode === AGE_MODES.mini ? "selected" : ""}>${t("mini")}</option><option value="${AGE_MODES.kids}" ${profile.ageMode === AGE_MODES.kids ? "selected" : ""}>${t("kids")}</option></select></label>
         <button class="primary-button" type="submit">${t("save")}</button>
       </form>
@@ -565,7 +587,7 @@ function renderCustomCountdownModal() {
       <h2 class="section-title">${t("custom")} ${t("quickCountdown").toLowerCase()}</h2>
       <label class="field"><span>${t("minutes")}</span><select name="minutes">${minuteOptions.map((value) => `<option value="${value}">${value}</option>`).join("")}</select></label>
       <label class="field"><span>${t("seconds")}</span><select name="seconds">${secondOptions.map((value) => `<option value="${value}">${value}</option>`).join("")}</select></label>
-      <label class="field"><span>${t("countdownLabel")}</span><input name="label" placeholder="${escapeAttribute(t("countdownLabelPlaceholder"))}" value="${escapeAttribute(prefs.lastLabel || "")}"></label>
+      <label class="field"><span>${t("countdownLabel")}</span><input name="label" placeholder="${escapeAttribute(t("countdownLabelPlaceholder"))}" value="${escapeAttribute(prefs.lastLabel || "")}" maxlength="${DATA_LIMITS.labelLength}"></label>
       <div class="chip-row">${COUNTDOWN_LABEL_SUGGESTIONS.map((key) => `<button class="chip" type="button" data-action="label-suggestion" data-value="${escapeAttribute(t(key))}">${escapeHtml(t(key))}</button>`).join("")}</div>
       ${renderCountdownOptions(prefs)}
       <div class="action-row"><button class="primary-button" type="submit">${t("start")}</button><button class="ghost-button" type="button" data-action="close-modal">${t("cancel")}</button></div>
@@ -573,18 +595,30 @@ function renderCustomCountdownModal() {
   `;
 }
 
+function activityDurationLimitSeconds(activity) {
+  const persistedDuration = Number.isInteger(activity?.durationSeconds)
+    ? activity.durationSeconds
+    : 0;
+  return Math.min(
+    DATA_LIMITS.activityDurationSeconds,
+    Math.max(DATA_LIMITS.editableActivityDurationSeconds, persistedDuration)
+  );
+}
+
 function renderActivityFormModal(activityId) {
   const data = getState().data;
   const activity = activityId
     ? data.activities.find((item) => item.id === activityId)
     : { id: "", name: { es: "", en: "" }, durationSeconds: 120, emoji: "⭐", favorite: false, color: "mint", phraseKey: "calmCountdown", finalKey: "timerDone", soundPreference: "default", assetId: "activity-placeholder", type: "custom", isDefault: false };
+  const minimumDurationMinutes = 1 / 60;
+  const maximumDurationMinutes = activityDurationLimitSeconds(activity) / 60;
   return `
     <form class="form-grid" data-submit="activity" data-id="${escapeAttribute(activity.id)}">
       <h2 class="section-title">${activity.id ? t("editActivity") : t("createActivity")}</h2>
-      <label class="field"><span>${t("activityName")} ES</span><input name="nameEs" required value="${escapeAttribute(activity.name.es || "")}"></label>
-      <label class="field"><span>${t("activityName")} EN</span><input name="nameEn" required value="${escapeAttribute(activity.name.en || "")}"></label>
-      <label class="field"><span>${t("duration")}</span><input name="durationMinutes" type="number" min="0.25" max="${TIMER_LIMITS.maxDurationMinutes}" step="0.25" value="${activity.durationSeconds / 60}"></label>
-      <label class="field"><span>${t("activityIcon")}</span><input name="emoji" maxlength="4" value="${escapeAttribute(activity.emoji || "⭐")}"></label>
+      <label class="field"><span>${t("activityName")} ES</span><input name="nameEs" required value="${escapeAttribute(activity.name.es || "")}" maxlength="${DATA_LIMITS.localizedNameLength}"></label>
+      <label class="field"><span>${t("activityName")} EN</span><input name="nameEn" required value="${escapeAttribute(activity.name.en || "")}" maxlength="${DATA_LIMITS.localizedNameLength}"></label>
+      <label class="field"><span>${t("duration")}</span><input name="durationMinutes" type="number" min="${minimumDurationMinutes}" max="${maximumDurationMinutes}" step="any" value="${activity.durationSeconds / 60}" data-original-seconds="${activity.durationSeconds}"></label>
+      <label class="field"><span>${t("activityIcon")}</span><input name="emoji" maxlength="${DATA_LIMITS.emojiLength}" value="${escapeAttribute(activity.emoji || "⭐")}"></label>
       <label class="field"><span>${t("favorite")}</span><select name="favorite"><option value="true" ${activity.favorite ? "selected" : ""}>${t("done")}</option><option value="false" ${!activity.favorite ? "selected" : ""}>${t("no")}</option></select></label>
       <div class="action-row">
         <button class="primary-button" type="submit">${t("save")}</button>
@@ -637,8 +671,7 @@ function handleClick(event) {
   if (action === "onboarding-next") setOnboardingStep(state.onboardingStep + 1);
   if (action === "finish-onboarding") {
     data.onboardingCompleted = true;
-    saveData(data);
-    setData(data);
+    if (!persistCurrentData()) return;
     setScreen(APP_SCREENS.home);
   }
   if (action === "start-preset") startCountdown(Number(button.dataset.seconds));
@@ -654,8 +687,7 @@ function handleClick(event) {
   if (action === "delete-activity") deleteActivity(button.dataset.id);
   if (action === "restore-activities" && window.confirm(t("resetConfirm"))) {
     restoreOriginalActivities(data);
-    saveData(data);
-    setData(data);
+    persistCurrentData();
   }
   if (action === "pause-timer") pauseTimer();
   if (action === "resume-timer") resumeTimer();
@@ -668,6 +700,7 @@ function handleClick(event) {
   if (action === "unlock-section") setModal({ type: "pinCheck", section: button.dataset.section });
   if (action === "open-pin-setup") setModal({ type: "pinSetup" });
   if (action === "export-data") exportCurrentData();
+  if (action === "export-raw-backup") exportRawBackup();
   if (action === "trigger-import") document.getElementById("importFile")?.click();
   if (action === "repair-app") repairApp();
   if (action === "remove-old-storage-key" && window.confirm(t("removeOldStorageConfirm"))) {
@@ -677,8 +710,7 @@ function handleClick(event) {
   }
   if (action === "reset-app" && window.confirm(t("resetConfirm"))) {
     clearProtectedUnlocks();
-    setData(resetData());
-    setActiveLanguage(getState().data.settings.language);
+    acceptExplicitReplacement(resetData());
     setScreen(APP_SCREENS.onboarding);
   }
 }
@@ -719,8 +751,7 @@ function handleChange(event) {
   }
   if (target.dataset.change === "countdown-visual") data.countdownPreferences.defaultVisual = target.value;
   if (target.dataset.change === "journey") data.countdownPreferences.lastUsedJourney = target.value;
-  saveData(data);
-  setData(data);
+  persistCurrentData();
 }
 
 function handleSubmit(event) {
@@ -766,9 +797,19 @@ function submitCustomCountdown(form) {
     setToast(t("durationRequired"));
     return;
   }
+  const label = String(values.get("label") || "");
   const data = getState().data;
-  data.countdownPreferences.lastLabel = String(values.get("label") || "");
-  saveData(data);
+  if (!isEditableText(
+    label,
+    DATA_LIMITS.labelLength,
+    false,
+    data.countdownPreferences.lastLabel
+  )) {
+    form.reportValidity?.();
+    return;
+  }
+  data.countdownPreferences.lastLabel = label;
+  if (!persistCurrentData()) return;
   setModal(null);
   startCountdown(total, data.countdownPreferences.lastLabel);
 }
@@ -786,8 +827,7 @@ function toggleFavorite(id) {
   if (!activity) return;
   activity.favorite = !activity.favorite;
   syncProfileFavorites(data);
-  saveData(data);
-  setData(data);
+  persistCurrentData();
 }
 
 function submitActivity(form) {
@@ -795,12 +835,44 @@ function submitActivity(form) {
   const values = new FormData(form);
   const id = form.dataset.id || `custom-${Date.now()}`;
   const existing = data.activities.find((item) => item.id === id);
+  if (!existing && data.activities.length >= DATA_LIMITS.activities) {
+    setToast(t("activityLimitReached", { limit: DATA_LIMITS.activities }));
+    form.reportValidity?.();
+    return;
+  }
+  const nameEs = String(values.get("nameEs") || "");
+  const nameEn = String(values.get("nameEn") || "");
+  const emoji = String(values.get("emoji") || "⭐");
+  if (
+    !isEditableText(nameEs, DATA_LIMITS.localizedNameLength, true, existing?.name.es)
+    || !isEditableText(nameEn, DATA_LIMITS.localizedNameLength, true, existing?.name.en)
+    || !isEditableText(emoji, DATA_LIMITS.emojiLength, false, existing?.emoji)
+  ) {
+    form.reportValidity?.();
+    return;
+  }
+  const durationInput = form.elements?.namedItem?.("durationMinutes")
+    || form.querySelector?.("[name='durationMinutes']");
+  const originalDurationSeconds = Number(durationInput?.dataset?.originalSeconds);
+  const durationMinutes = Number(values.get("durationMinutes"));
+  const requestedDurationSeconds = existing
+    && Number.isInteger(originalDurationSeconds)
+    && Math.abs(durationMinutes * 60 - originalDurationSeconds) < Number.EPSILON * 100
+      ? originalDurationSeconds
+      : Math.round(durationMinutes * 60);
+  if (!Number.isFinite(requestedDurationSeconds) || requestedDurationSeconds < 1) {
+    form.reportValidity?.();
+    return;
+  }
   const next = {
     ...(existing || {}),
     id,
-    name: { es: String(values.get("nameEs")), en: String(values.get("nameEn")) },
-    durationSeconds: Math.max(1, Math.round(Number(values.get("durationMinutes")) * 60)),
-    emoji: String(values.get("emoji") || "⭐"),
+    name: { es: nameEs, en: nameEn },
+    durationSeconds: Math.min(
+      requestedDurationSeconds,
+      activityDurationLimitSeconds(existing)
+    ),
+    emoji,
     favorite: values.get("favorite") === "true",
     color: existing?.color || "mint",
     phraseKey: existing?.phraseKey || "calmCountdown",
@@ -812,8 +884,7 @@ function submitActivity(form) {
   };
   data.activities = existing ? data.activities.map((item) => item.id === id ? next : item) : [next, ...data.activities];
   syncProfileFavorites(data);
-  saveData(data);
-  setData(data);
+  if (!persistCurrentData()) return;
   setModal(null);
 }
 
@@ -821,11 +892,19 @@ function submitProfile(form) {
   const data = getState().data;
   const values = new FormData(form);
   const profile = activeProfile(data);
-  profile.name = String(values.get("name") || "Peque");
-  profile.avatar = String(values.get("avatar") || "🌈");
+  const name = String(values.get("name") || "");
+  const avatar = String(values.get("avatar") || "🌈");
+  if (
+    !isEditableText(name, DATA_LIMITS.profileNameLength, false, profile.name)
+    || !isEditableText(avatar, DATA_LIMITS.emojiLength, false, profile.avatar)
+  ) {
+    form.reportValidity?.();
+    return;
+  }
+  profile.name = name || "Peque";
+  profile.avatar = avatar;
   profile.ageMode = String(values.get("ageMode"));
-  saveData(data);
-  setData(data);
+  if (!persistCurrentData()) return;
   setScreen(APP_SCREENS.home);
 }
 
@@ -838,8 +917,7 @@ async function submitPinSetup(form) {
   }
   data.settings.pinHash = await hashPin(pin);
   if (form.dataset.pendingMode) data.settings.useMode = form.dataset.pendingMode;
-  saveData(data);
-  setData(data);
+  if (!persistCurrentData()) return;
   setModal(null);
 }
 
@@ -860,8 +938,7 @@ function restoreOneActivity(id) {
   if (!original) return;
   data.activities = data.activities.map((activity) => activity.id === id ? { ...original, name: { ...original.name } } : activity);
   syncProfileFavorites(data);
-  saveData(data);
-  setData(data);
+  if (!persistCurrentData()) return;
   setModal(null);
 }
 
@@ -871,21 +948,46 @@ function deleteActivity(id) {
   if (!activity || activity.isDefault) return;
   data.activities = data.activities.filter((item) => item.id !== id);
   syncProfileFavorites(data);
-  saveData(data);
-  setData(data);
+  if (!persistCurrentData()) return;
   setModal(null);
 }
 
 function exportCurrentData() {
+  if (getState().storageRecovery) {
+    exportRawBackup();
+    return;
+  }
   const payload = exportData(getState().data);
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  downloadBlob(
+    JSON.stringify(payload, null, 2),
+    `toddler-go-export-${new Date().toISOString().slice(0, 10)}.json`,
+    "application/json"
+  );
+  setToast(t("exportOk"));
+}
+
+function exportRawBackup() {
+  const raw = getStoredRawData();
+  if (raw === null) {
+    setToast(t("rawBackupUnavailable"));
+    return;
+  }
+  downloadBlob(
+    raw,
+    `toddler-go-original-${new Date().toISOString().slice(0, 10)}.txt`,
+    "text/plain"
+  );
+  setToast(t("rawBackupOk"));
+}
+
+function downloadBlob(contents, filename, type) {
+  const blob = new Blob([contents], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `toddler-go-export-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
-  setToast(t("exportOk"));
 }
 
 async function importFromFile(file) {
@@ -895,8 +997,7 @@ async function importFromFile(file) {
     if (!validateImport(parsed)) throw new Error("invalid");
     if (!window.confirm(t("importConfirm"))) return;
     const data = replaceData({ ...parsed, activeTimer: null });
-    setActiveLanguage(data.settings.language);
-    setData(data);
+    acceptExplicitReplacement(data);
     setToast(t("importOk"));
   } catch {
     setToast(t("importError"));

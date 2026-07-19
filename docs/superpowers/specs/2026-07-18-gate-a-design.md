@@ -1,6 +1,6 @@
 # Gate A — Integridad y red de seguridad
 
-Estado: aprobado para implementación el 2026-07-18. No autoriza commit ni push.
+Estado: aprobado para implementación el 2026-07-18. Corrección post-review autorizada el mismo día. No autoriza un nuevo commit ni push.
 
 ## Objetivo
 
@@ -88,6 +88,26 @@ Se agrega CSP en `index.html` como defensa en profundidad compatible con módulo
 - Active timer inválido: descartarlo sin borrar perfiles, actividades, preferencias o historial válidos.
 - Timer vencido al abrir: completar una sola vez y mostrar finalización.
 
+## Addendum post-review — compatibilidad no destructiva
+
+La revisión técnica del commit `968d70f` añadió cuatro precisiones al diseño, sin ampliar Gate A:
+
+1. `loadDataWithStatus()` distingue storage vacío, versión actual, JSON corrupto y versión incompatible. Una versión distinta de la actual nunca se migra implícitamente ni se reescribe mediante un save ordinario. Solo reset o import confirmados pueden reemplazarla.
+2. Los límites editables permanecen pequeños y centralizados, mientras un techo persistido mayor conserva texto legacy. Un valor antiguo por encima del límite editable puede conservarse sin permitir que la UI cree uno nuevo equivalente.
+3. Un timer persistido solo sobrevive si timestamps, duración, pausa y deadline cumplen la ecuación del motor y las invariantes específicas de `running`, `paused` o `completed`.
+4. El editor crea actividades de hasta 60 minutos. Una actividad legacy válida de hasta 24 horas puede conservarse, editarse sin reducción forzada e iniciarse con exactamente su duración almacenada. El timer activo y `+1` nunca superan el techo persistido de 24 horas.
+
+Todos los writes ordinarios y exports pasan por la normalización central. Los valores incompatibles no se reparan mediante mutaciones parciales dispersas en la UI.
+
+La segunda revisión y la aceptación PWA añadieron estas precisiones:
+
+5. La presencia de la clave se comprueba con `raw === null`; un valor existente `""` es corrupto, bloquea la migración legacy y se conserva exactamente.
+6. Los máximos del editor no son máximos históricos. Colecciones legacy dentro de techos persistidos mayores hacen round-trip; superar un techo duro activa recovery en lugar de recortar.
+7. Recovery vive en estado efímero, muestra una advertencia ES/EN, revierte writes bloqueados y permite descargar el raw antes de reset/import.
+8. La pausa acumulada queda acotada por tiempo transcurrido; pausar vencido completa y una regresión de reloj no genera delta negativo.
+9. El input de actividad acepta segundos arbitrarios y conserva exactamente la duración original cuando solo se edita otro campo.
+10. Un nuevo shell se precachea completo con fetch fresco antes de activar; la aceptación debe incluir upgrade desde cache anterior además de reload offline.
+
 ## Pruebas y aceptación
 
 - RED/GREEN para resolver running, paused, completed y ausencia de timer.
@@ -107,4 +127,4 @@ Se agrega CSP en `index.html` como defensa en profundidad compatible con módulo
 - Autoplay, sonidos y wake lock.
 - Refactor general de `ui.js`.
 - Rediseño y assets del avioncito/dinosaurio.
-- Correcciones P1/P2 del service worker, manifest o tokens.
+- Correcciones P1/P2 restantes del service worker (fallback por tipo y lifetime de writes), manifest o tokens.

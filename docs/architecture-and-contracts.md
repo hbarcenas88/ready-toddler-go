@@ -13,6 +13,7 @@ Estado de referencia: 2026-07-18. Aplicación vanilla, offline-first y sin servi
 | Colores, tipografía, espacios, radios, sombras y motion | `styles/tokens.css` | Los demás CSS consumen tokens; no crean una segunda paleta. |
 | Estado observable de la sesión | `src/state.js` | La UI renderiza estado; no guarda drafts importantes solo en el DOM. |
 | Persistencia, migración, import/export y reset | `src/storage.js` | Solo opera dentro del namespace de la app y valida el esquema completo. |
+| Orquestación de carga, recovery y saves UI/runtime | `src/persistence.js` | Convierte fallos de persistencia en rollback visible; ningún consumidor finge éxito. |
 | Reloj y progreso | `src/timerEngine.js` | Existe un único runtime temporal; la UI nunca crea timers paralelos. |
 | Registro PWA y wake lock | `src/pwa.js` | Opera únicamente sobre el scope/registro de esta app. |
 | Shell offline y cache versionado | `service-worker.js` | Versión, cache y assets cambian coordinadamente. |
@@ -21,11 +22,12 @@ Estado de referencia: 2026-07-18. Aplicación vanilla, offline-first y sin servi
 
 ## Flujo de datos
 
-1. `loadData()` lee únicamente `rtg:app:v1`, normaliza y entrega un modelo válido.
-2. `state.js` conserva datos persistibles y estado efímero por separado.
-3. `timerEngine.js` deriva `remainingSeconds` y `runtime.progress` de timestamps.
-4. `ui.js` transforma estado ya validado en interfaz y emite intenciones.
-5. Los handlers actualizan el dueño correcto y persisten solo cuando corresponde.
+1. `loadDataWithStatus()` lee únicamente `rtg:app:v1`, informa el estado de compatibilidad y entrega un modelo runtime válido; `loadData()` conserva el wrapper que devuelve solo el modelo.
+2. `persistence.js` aplica el resultado de carga, mantiene el recovery efímero y revierte el modelo temporal si un save queda bloqueado.
+3. `state.js` conserva datos persistibles y estado efímero por separado.
+4. `timerEngine.js` deriva `remainingSeconds` y `runtime.progress` de timestamps.
+5. `ui.js` transforma estado ya validado en interfaz y emite intenciones.
+6. Los handlers actualizan el dueño correcto y persisten solo cuando corresponde.
 
 La aplicación no debe depender de nodos DOM sobrevivientes a un render. Los formularios que pueden provocar rerenders mantienen un draft explícito en estado efímero.
 
@@ -37,6 +39,9 @@ La aplicación no debe depender de nodos DOM sobrevivientes a un render. Los for
 - Prohibidos `localStorage.clear()`, `sessionStorage.clear()` y barridos por claves ajenas.
 - Reset reemplaza solo la clave actual; reparación de caches elimina solo caches y registros del scope de Ready, Toddler, Go!.
 - Import acepta únicamente un objeto con versión compatible y esquema completo. Cada campo se normaliza por allowlist; se descartan propiedades desconocidas.
+- Una versión distinta, un JSON corrupto —incluido `""`— o datos por encima de un techo persistido de seguridad se conservan byte por byte. Los saves ordinarios quedan bloqueados hasta que reset o import reemplacen explícitamente esa clave.
+- En recovery se muestra una advertencia localizada persistente, se ofrece el raw original como descarga y ningún cambio temporal se presenta como guardado.
+- Límites de edición y compatibilidad persistida son contratos distintos para texto y colecciones: la UI no crea valores por encima de sus máximos, pero datos legacy reconocidos dentro del techo de seguridad pueden conservarse y volver a exportarse sin truncado incidental.
 - Todo valor persistido o importado se trata como texto no confiable antes de entrar a HTML, atributos, URLs o CSS.
 - Export no incluye `activeTimer`; debe documentar expresamente cualquier otra omisión intencional.
 - Una versión de datos nueva requiere migración determinista, prueba con la versión anterior y rollback documentado.
@@ -46,6 +51,9 @@ La aplicación no debe depender de nodos DOM sobrevivientes a un render. Los for
 - Solo `timerEngine.js` controla el intervalo. No se agregan `setInterval`, `setTimeout` recurrentes ni contadores visuales alternos.
 - El progreso visual de journeys consume exclusivamente `runtime.progress`, acotado entre 0 y 1.
 - Pausa conserva el restante; reanudación recalcula `endsAt`; `+1` usa la constante central; reinicio usa la duración vigente.
+- Para un timer persistido, `endsAt = startedAt + durationSeconds × 1000 + totalPausedMs`; timestamps deben ser enteros seguros, la pausa acumulada no puede superar el tiempo de pared transcurrido y un estado completado no retiene `pausedAt`.
+- Pausar en o después del deadline completa por tiempo; reanudar con el reloj movido hacia atrás conserva el estado pausado y nunca resta milisegundos.
+- El editor crea actividades de hasta 60 minutos. Una actividad legacy válida puede conservar desde 1 segundo hasta 24 horas, editar otros campos sin redondear su duración e iniciarse sin truncado; `+1` nunca excede el máximo persistible del timer activo.
 - Un timer activo sobreviviente a reload se restaura en la pantalla timer antes de mostrar Home.
 - Un timer completado mientras la app estaba cerrada entra a la pantalla de finalización una sola vez y registra historial una sola vez.
 - Nunca puede existir un timer activo invisible que bloquee iniciar otro.
@@ -84,6 +92,7 @@ La aplicación no debe depender de nodos DOM sobrevivientes a un render. Los for
 ## Contrato PWA y offline
 
 - El cache shell distingue recursos críticos de opcionales. Si falta un JS/CSS crítico, la instalación falla y conserva el worker anterior funcional.
+- El precache del shell se instala como un lote completo con requests `cache: "reload"`; no activa una mezcla de módulos de versiones distintas.
 - El fallback HTML solo responde a navegaciones/documentos, nunca a imágenes, audio o módulos.
 - Escrituras asíncronas de cache permanecen vivas con `event.waitUntil()` cuando corresponda.
 - Un bump de assets cacheados actualiza en el mismo milestone: registry, precache, `APP_VERSION`, `appVersion` y nombre de cache.

@@ -1,9 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APP_SCREENS, TIMER_STATUS, TIMER_TYPES } from "../src/config.js";
+import {
+  APP_SCREENS,
+  DATA_LIMITS,
+  STORAGE,
+  TIMER_STATUS,
+  TIMER_TYPES
+} from "../src/config.js";
 import { createDefaultData } from "../src/seedData.js";
 import { setData } from "../src/state.js";
-import { initializeTimerRuntime, stopTicker } from "../src/timerEngine.js";
+import { exportData, replaceData, validateImport } from "../src/storage.js";
+import {
+  addOneMinute,
+  initializeTimerRuntime,
+  pauseTimer,
+  resumeTimer,
+  startTimer,
+  stopTicker
+} from "../src/timerEngine.js";
 import { resolveInitialScreen } from "../src/startup.js";
 import { installMinimalBrowserEnvironment } from "./helpers/browser-env.mjs";
 
@@ -63,4 +77,145 @@ test("an expired restored timer completes and records history exactly once", () 
   assert.equal(data.activeTimer.status, TIMER_STATUS.completed);
   assert.equal(data.history.length, 1);
   assert.equal(resolveInitialScreen(data), APP_SCREENS.timer);
+});
+
+test("an accepted legacy activity duration starts without runtime truncation", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.soundEnabled = false;
+  data.settings.vibrationEnabled = false;
+  data.settings.keepScreenAwake = false;
+  data.activities[0].durationSeconds = 7200;
+
+  const exported = exportData(data);
+  assert.equal(validateImport(exported), true);
+  const normalized = replaceData(exported);
+  setData(normalized);
+
+  startTimer({
+    type: TIMER_TYPES.activity,
+    activityId: normalized.activities[0].id,
+    name: normalized.activities[0].name.en,
+    durationSeconds: normalized.activities[0].durationSeconds
+  });
+  stopTicker();
+
+  assert.equal(normalized.activeTimer.durationSeconds, normalized.activities[0].durationSeconds);
+  assert.equal(normalized.activeTimer.durationSeconds, 7200);
+});
+
+test("plus one minute never exceeds the persisted active-timer duration", () => {
+  const { storage } = installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.soundEnabled = false;
+  data.settings.vibrationEnabled = false;
+  data.settings.keepScreenAwake = false;
+  const startedAt = Date.now();
+  const durationSeconds = DATA_LIMITS.activeTimerDurationSeconds - 30;
+  data.activeTimer = {
+    id: `timer-${startedAt}`,
+    type: TIMER_TYPES.countdown,
+    name: "Long countdown",
+    label: "Long countdown",
+    activityId: null,
+    journeyId: "puppy-home",
+    visual: "journey",
+    startedAt,
+    durationSeconds,
+    pausedAt: null,
+    totalPausedMs: 0,
+    endsAt: startedAt + durationSeconds * 1000,
+    status: TIMER_STATUS.running,
+    completedReason: null,
+    screenLocked: false
+  };
+  setData(data);
+
+  addOneMinute();
+  stopTicker();
+
+  assert.equal(data.activeTimer.durationSeconds, DATA_LIMITS.activeTimerDurationSeconds);
+  assert.equal(
+    data.activeTimer.endsAt,
+    startedAt + DATA_LIMITS.activeTimerDurationSeconds * 1000
+  );
+  const persisted = JSON.parse(storage.getItem(STORAGE.key));
+  assert.equal(persisted.activeTimer.durationSeconds, DATA_LIMITS.activeTimerDurationSeconds);
+});
+
+test("pausing at or after the deadline completes instead of persisting an invalid pause", () => {
+  const { storage } = installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  data.settings.soundEnabled = false;
+  data.settings.vibrationEnabled = false;
+  data.settings.keepScreenAwake = false;
+  const now = Date.now();
+  data.activeTimer = {
+    id: `timer-${now - 60_000}`,
+    type: TIMER_TYPES.countdown,
+    name: "Deadline race",
+    label: "Deadline race",
+    activityId: null,
+    journeyId: "puppy-home",
+    visual: "journey",
+    startedAt: now - 60_000,
+    durationSeconds: 60,
+    pausedAt: null,
+    totalPausedMs: 0,
+    endsAt: now,
+    status: TIMER_STATUS.running,
+    completedReason: null,
+    screenLocked: false
+  };
+  setData(data);
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    pauseTimer();
+  } finally {
+    Date.now = originalNow;
+    stopTicker();
+  }
+
+  assert.equal(data.activeTimer.status, TIMER_STATUS.completed);
+  assert.equal(data.activeTimer.pausedAt, null);
+  assert.equal(data.history.length, 1);
+  assert.equal(JSON.parse(storage.getItem(STORAGE.key)).activeTimer.status, TIMER_STATUS.completed);
+});
+
+test("resuming never applies a negative pause interval when the clock moves backward", () => {
+  installMinimalBrowserEnvironment();
+  const data = createDefaultData("en");
+  const now = Date.now();
+  data.activeTimer = {
+    id: `timer-${now - 10_000}`,
+    type: TIMER_TYPES.countdown,
+    name: "Clock shift",
+    label: "Clock shift",
+    activityId: null,
+    journeyId: "puppy-home",
+    visual: "journey",
+    startedAt: now - 10_000,
+    durationSeconds: 60,
+    pausedAt: now + 1_000,
+    totalPausedMs: 0,
+    endsAt: now + 50_000,
+    status: TIMER_STATUS.paused,
+    completedReason: null,
+    screenLocked: false
+  };
+  setData(data);
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    resumeTimer();
+  } finally {
+    Date.now = originalNow;
+    stopTicker();
+  }
+
+  assert.equal(data.activeTimer.status, TIMER_STATUS.paused);
+  assert.equal(data.activeTimer.pausedAt, now + 1_000);
+  assert.equal(data.activeTimer.totalPausedMs, 0);
+  assert.equal(data.activeTimer.endsAt, now + 50_000);
 });

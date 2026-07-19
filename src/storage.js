@@ -1,47 +1,97 @@
 import { APP_INFO, STORAGE } from "./config.js";
 import { createDefaultData, ORIGINAL_ACTIVITIES } from "./seedData.js";
 import { detectLanguage } from "./i18n.js";
-import { normalizeData, validateImportCandidate } from "./dataSchema.js";
+import {
+  isWithinPersistedSafetyLimits,
+  normalizeData,
+  validateImportCandidate
+} from "./dataSchema.js";
+
+export const DATA_LOAD_STATUS = Object.freeze({
+  empty: "empty",
+  current: "current",
+  corrupt: "corrupt",
+  unsafeData: "unsafe-data",
+  unsupportedVersion: "unsupported-version"
+});
 
 export function loadData() {
+  return loadDataWithStatus().data;
+}
+
+export function loadDataWithStatus() {
   const language = detectLanguage();
   migrateLegacyStorageKeyIfNeeded();
   const raw = localStorage.getItem(STORAGE.key);
-  if (!raw) return createDefaultData(language);
+  if (raw === null) {
+    return {
+      data: createDefaultData(language),
+      status: DATA_LOAD_STATUS.empty,
+      sourceDataVersion: null
+    };
+  }
 
   try {
     const parsed = JSON.parse(raw);
-    if (parsed.dataVersion !== STORAGE.dataVersion) {
-      return migrateData(parsed, language);
+    if (!parsed || typeof parsed !== "object" || parsed.dataVersion !== STORAGE.dataVersion) {
+      return {
+        data: createDefaultData(language),
+        status: DATA_LOAD_STATUS.unsupportedVersion,
+        sourceDataVersion: parsed?.dataVersion ?? null
+      };
     }
-    return normalizeData(parsed, language);
+    if (!isWithinPersistedSafetyLimits(parsed)) {
+      return {
+        data: createDefaultData(language),
+        status: DATA_LOAD_STATUS.unsafeData,
+        sourceDataVersion: parsed.dataVersion
+      };
+    }
+    return {
+      data: normalizeData(parsed, language),
+      status: DATA_LOAD_STATUS.current,
+      sourceDataVersion: parsed.dataVersion
+    };
   } catch {
-    return createDefaultData(language);
+    return {
+      data: createDefaultData(language),
+      status: DATA_LOAD_STATUS.corrupt,
+      sourceDataVersion: null
+    };
   }
 }
 
 export function saveData(data) {
-  localStorage.setItem(STORAGE.key, JSON.stringify(data));
+  if (!isWithinPersistedSafetyLimits(data) || !canOverwriteStoredData()) return false;
+  writeData(normalizeData(data, detectLanguage()));
+  return true;
 }
 
 export function replaceData(data) {
+  if (!isWithinPersistedSafetyLimits(data)) {
+    throw new RangeError("Replacement data exceeds the supported safety limits");
+  }
   const normalized = normalizeData(data, detectLanguage());
-  saveData(normalized);
+  writeData(normalized);
   return normalized;
 }
 
 export function resetData() {
   const data = createDefaultData(detectLanguage());
-  saveData(data);
+  writeData(data);
   return data;
 }
 
 export function migrateLegacyStorageKeyIfNeeded() {
   const current = localStorage.getItem(STORAGE.key);
   const legacy = localStorage.getItem(STORAGE.legacyKey);
-  if (!current && legacy) {
+  if (current === null && legacy !== null) {
     localStorage.setItem(STORAGE.key, legacy);
   }
+}
+
+export function getStoredRawData() {
+  return localStorage.getItem(STORAGE.key);
 }
 
 export function hasLegacyStorageKey() {
@@ -72,17 +122,21 @@ export function restoreOriginalActivities(data) {
 }
 
 export function exportData(data) {
+  if (!isWithinPersistedSafetyLimits(data)) {
+    throw new RangeError("Export data exceeds the supported safety limits");
+  }
+  const normalized = normalizeData(data, detectLanguage());
   return {
     app: APP_INFO.fullName,
     dataVersion: STORAGE.dataVersion,
     exportedAt: new Date().toISOString(),
-    settings: data.settings,
-    profiles: data.profiles,
-    activeProfileId: data.activeProfileId,
-    activities: data.activities,
-    countdownPreferences: data.countdownPreferences,
-    history: data.history,
-    onboardingCompleted: data.onboardingCompleted
+    settings: normalized.settings,
+    profiles: normalized.profiles,
+    activeProfileId: normalized.activeProfileId,
+    activities: normalized.activities,
+    countdownPreferences: normalized.countdownPreferences,
+    history: normalized.history,
+    onboardingCompleted: normalized.onboardingCompleted
   };
 }
 
@@ -90,6 +144,22 @@ export function validateImport(candidate) {
   return validateImportCandidate(candidate);
 }
 
-function migrateData(parsed, language) {
-  return normalizeData({ ...createDefaultData(language), ...parsed, dataVersion: STORAGE.dataVersion }, language);
+function canOverwriteStoredData() {
+  const raw = localStorage.getItem(STORAGE.key);
+  if (raw === null) return true;
+  try {
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      parsed
+      && typeof parsed === "object"
+      && parsed.dataVersion === STORAGE.dataVersion
+      && isWithinPersistedSafetyLimits(parsed)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function writeData(data) {
+  localStorage.setItem(STORAGE.key, JSON.stringify(data));
 }

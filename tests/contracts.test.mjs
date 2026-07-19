@@ -41,8 +41,8 @@ test("Spanish and English dictionaries keep exact key parity", () => {
   const esKeys = Object.keys(dictionaries.es).sort();
   const enKeys = Object.keys(dictionaries.en).sort();
 
-  assert.equal(esKeys.length, 166);
-  assert.equal(enKeys.length, 166);
+  assert.equal(esKeys.length, 175);
+  assert.equal(enKeys.length, 175);
   assert.deepEqual(esKeys, enKeys);
 });
 
@@ -84,4 +84,20 @@ test("app and service worker versions remain coordinated", () => {
 
   assert.equal(appVersion, APP_INFO.version);
   assert.equal(cacheName, `ready-toddler-go-v${APP_INFO.version}`);
+});
+
+test("service worker precaches one complete fresh shell before activation", () => {
+  const serviceWorker = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
+
+  assert.match(serviceWorker, /cache\.addAll\(/);
+  assert.match(serviceWorker, /cache:\s*["']reload["']/);
+  assert.doesNotMatch(serviceWorker, /cache\.add\([^)]*\)\.catch/);
+});
+
+test("seed data consumes the centralized storage data version", () => {
+  const seedSource = readProjectFile("src/seedData.js");
+
+  assert.match(seedSource, /\bSTORAGE\b/);
+  assert.match(seedSource, /dataVersion:\s*STORAGE\.dataVersion/);
+  assert.doesNotMatch(seedSource, /dataVersion:\s*1\b/);
 });

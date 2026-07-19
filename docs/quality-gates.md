@@ -42,12 +42,17 @@ El runner Node sin dependencias externas comprueba:
 - versión de app, `appVersion` y nombre de cache coordinados;
 - los 17 assets runtime del registry existen y coinciden con el precache;
 - todos los módulos `src/*.js` forman parte del shell offline;
-- claves ES/EN idénticas, con 166 entradas por idioma;
+- claves ES/EN idénticas, con 175 entradas por idioma;
 - ausencia de `localStorage.clear()` y `sessionStorage.clear()`;
 - `APP_STORAGE_PREFIX = "rtg:"` y `STORAGE_KEY = "rtg:app:v1"`;
 - un único intervalo del timer;
 - rechazo del envelope superficial anterior y round-trip de un export válido;
-- normalización por allowlist, descarte de propiedades desconocidas y aislamiento de timer corrupto;
+- normalización por allowlist de writes/exports, descarte de propiedades desconocidas y aislamiento de timer corrupto;
+- storage futuro, corrupto, vacío existente o inseguro no se reescribe y expone recovery con respaldo raw;
+- límites editables separados de techos persistidos, sin truncar texto ni colecciones legacy compatibles;
+- invariantes temporales de `activeTimer`, carreras pause/deadline, techo de `+1` y paridad entre duración aceptada/runtime;
+- precache atómico y fresco antes de activar un nuevo shell;
+- `seedData.js` consume `STORAGE.dataVersion` en vez de duplicarlo;
 - preservación de una clave de otra app durante replace/reset;
 - recuperación de timer running/paused/completed e historial idempotente al vencer;
 - render seguro de strings hostiles y presencia de CSP local-only.
@@ -86,7 +91,7 @@ Para cualquier cambio visual capturar evidencia de Home, timer normal, Modo para
 - Confirmar que no aparece un timer activo invisible.
 - Confirmar que `runtime.progress` es monotónico mientras corre, estable pausado y acotado 0…1.
 - Ejecutar un harness con una clave ajena y verificar que reset, migración, import y reparación la conservan.
-- Probar datos corruptos y una versión incompatible sin destruir perfiles válidos silenciosamente.
+- Probar datos corruptos y una versión incompatible; confirmar que el JSON raw queda byte por byte intacto y que saves ordinarios no lo reemplazan.
 
 ## 6. Gate de audio y dispositivo real
 
@@ -112,7 +117,7 @@ Con DevTools > Application y en un origen de prueba limpio:
 3. activar Offline y recargar Home y timer;
 4. comprobar que requests de imagen/audio nunca reciben HTML fallback;
 5. simular fallo de un JS crítico y confirmar que el nuevo SW no activa incompleto;
-6. subir una versión de prueba y validar install → waiting/activate → cleanup;
+6. subir una versión de prueba y validar install → waiting/activate → cleanup, incluyendo un cliente con cache de la versión anterior;
 7. reparar la app y confirmar que no actualiza/elimina registrations vecinos;
 8. probar instalación en Android y, si es objetivo, iOS.
 

@@ -1,4 +1,4 @@
-import { AGE_MODES, COUNTDOWN_VISUALS, SOUND, USE_MODES } from "./config.js";
+import { AGE_MODES, COUNTDOWN_VISUALS, SOUND, STORAGE, USE_MODES } from "./config.js";
 
 export const JOURNEYS = [
   { id: "puppy-home", nameKey: "journeyPuppy", assetId: "puppy-home", emoji: "🐶" },
@@ -158,7 +158,7 @@ export const DEFAULT_COUNTDOWN_PREFERENCES = {
 
 export function createDefaultData(language) {
   return {
-    dataVersion: 1,
+    dataVersion: STORAGE.dataVersion,
     settings: { ...DEFAULT_SETTINGS, language },
     profiles: [{ ...DEFAULT_PROFILE, preferredLanguage: language }],
     activeProfileId: DEFAULT_PROFILE.id,

@@ -1,20 +1,17 @@
-import { setActiveLanguage } from "./i18n.js";
-import { setData, setScreen, subscribe } from "./state.js";
-import { loadData, saveData } from "./storage.js";
+import { applyLoadedData } from "./persistence.js";
+import { setScreen, subscribe } from "./state.js";
+import { loadDataWithStatus } from "./storage.js";
 import { renderApp } from "./ui.js";
 import { registerServiceWorker } from "./pwa.js";
 import { initializeTimerRuntime } from "./timerEngine.js";
 import { preloadSounds, unlockAudioOnFirstUserGesture } from "./sounds.js";
 import { resolveInitialScreen } from "./startup.js";
 
-const data = loadData();
-setActiveLanguage(data.settings.language);
-setData(data);
+const data = applyLoadedData(loadDataWithStatus());
 initializeTimerRuntime();
 setScreen(resolveInitialScreen(data));
 subscribe(renderApp);
 renderApp();
-saveData(data);
 registerServiceWorker();
 preloadSounds();
 unlockAudioOnFirstUserGesture();

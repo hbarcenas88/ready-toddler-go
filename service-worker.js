@@ -1,6 +1,6 @@
 const PWA_CACHE = {
-  appVersion: "1.0.8",
-  cacheName: "ready-toddler-go-v1.0.8",
+  appVersion: "1.0.11",
+  cacheName: "ready-toddler-go-v1.0.11",
   assets: [
     "./",
     "./index.html",
@@ -13,6 +13,7 @@ const PWA_CACHE = {
     "./src/config.js",
     "./src/dataSchema.js",
     "./src/html.js",
+    "./src/persistence.js",
     "./src/state.js",
     "./src/storage.js",
     "./src/seedData.js",
@@ -46,11 +47,10 @@ const PWA_CACHE = {
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(PWA_CACHE.cacheName).then((cache) =>
-      Promise.all(
-        Array.from(new Set(PWA_CACHE.assets)).map((asset) =>
-          cache.add(asset).catch((error) => {
-            console.warn("Toddler Go cache skipped", asset, error);
-          })
+      cache.addAll(
+        Array.from(
+          new Set(PWA_CACHE.assets),
+          (asset) => new Request(asset, { cache: "reload" })
         )
       )
     )

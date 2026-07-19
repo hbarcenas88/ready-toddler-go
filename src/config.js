@@ -1,7 +1,7 @@
 export const APP_INFO = {
   fullName: "Ready, Toddler, Go!",
   shortName: "Toddler Go!",
-  version: "1.0.8",
+  version: "1.0.11",
   themeName: "pastelAdventure"
 };
 
@@ -13,25 +13,40 @@ export const STORAGE = {
   historyLimit: 50
 };
 
+export const TIMER_LIMITS = {
+  maxDurationMinutes: 60,
+  customSecondsStep: 15,
+  addMinuteSeconds: 60,
+  tickMs: 250,
+  minPersistedTimestampMs: Date.UTC(2020, 0, 1),
+  maxFutureStartSkewMs: 5 * 60 * 1000
+};
+
+const MAX_PERSISTED_TEXT_LENGTH = 65_536;
+const MAX_PERSISTED_DURATION_SECONDS = 24 * 60 * 60;
+const MAX_PERSISTED_PROFILES = 200;
+const MAX_PERSISTED_ACTIVITIES = 1_000;
+const MAX_PERSISTED_RELATION_IDS = 1_000;
+
 export const DATA_LIMITS = {
   idLength: 80,
   profileNameLength: 80,
   localizedNameLength: 120,
   labelLength: 160,
   emojiLength: 16,
+  persistedTextLength: MAX_PERSISTED_TEXT_LENGTH,
   pinHashLength: 128,
   profiles: 20,
   activities: 100,
   favorites: 100,
   routines: 100,
-  timerDurationSeconds: 86_400
-};
-
-export const TIMER_LIMITS = {
-  maxDurationMinutes: 60,
-  customSecondsStep: 15,
-  addMinuteSeconds: 60,
-  tickMs: 250
+  persistedProfiles: MAX_PERSISTED_PROFILES,
+  persistedActivities: MAX_PERSISTED_ACTIVITIES,
+  persistedFavorites: MAX_PERSISTED_RELATION_IDS,
+  persistedRoutines: MAX_PERSISTED_RELATION_IDS,
+  editableActivityDurationSeconds: TIMER_LIMITS.maxDurationMinutes * 60,
+  activityDurationSeconds: MAX_PERSISTED_DURATION_SECONDS,
+  activeTimerDurationSeconds: MAX_PERSISTED_DURATION_SECONDS
 };
 
 export const COUNTDOWN_PRESETS = [

@@ -4,7 +4,7 @@
 
 **Goal:** Restore valid timers after reload and make persisted/imported data safe to normalize and render.
 
-**Architecture:** Add three focused, dependency-free modules: startup routing, data schema normalization, and HTML escaping. Keep existing public storage/timer/UI APIs, drive every behavior through Node's built-in test runner, then verify the real browser flows on an isolated origin.
+**Architecture:** Add focused, dependency-free modules for startup routing, data schema normalization, HTML escaping, and persistence/recovery orchestration. Drive every behavior through Node's built-in test runner, then verify the real browser flows on an isolated origin.
 
 **Tech Stack:** Vanilla ES modules, Node 24 built-in `node:test`, browser localStorage, Python static server, service worker.
 
@@ -20,13 +20,30 @@
 
 ## Execution record — 2026-07-18
 
-- Tasks 1–5 implemented in the working tree; no checkpoint commit was executed.
-- The canonical suite has 14 passing tests and the new modules are included in the `1.0.8` offline shell.
-- Browser acceptance covered running/paused/expired reload, pause/resume, `+1`, early/time completion, hostile text, malformed import rejection and one offline reload with the server stopped.
+- Tasks 1–6 were committed as `968d70f` (`fix: harden startup and persisted data`), pushed to `codex/gate-a`, and published in draft PR #1. This record is informational; it does not authorize merge or another commit.
+- The post-review correction is currently uncommitted in the working tree and coordinates the offline shell at `1.0.11`.
+- The canonical suite has 42 passing tests covering write protection, persistent recovery, non-destructive legacy text/collections, temporal timer invariants, export normalization, centralized limits, arbitrary-second legacy durations, atomic precache, and the original Gate A contracts.
+- Browser acceptance covered running/paused reload, pause/resume, `+1`, early completion, a 10-second legacy activity edited without duration loss, upgrade from a mixed old cache to one complete fresh shell, and offline reload with the server stopped.
 - Scoped storage and valid export round-trip are covered by the Node harness. The phone's storage was neither read nor modified.
-- Known non-Gate-A finding: 360 px has a preexisting 21–22 px topbar overflow; 390 and 430 px do not. Device-real PWA upgrade, audio and wake lock remain pending milestones.
+- Responsive evidence differs by surface: the initial run saw 21–22 px overflow at 360, while calibrated Gate A runs saw none at 360/390/430. The only new CSS is the recovery warning; device-real responsive/PWA confirmation, audio and wake lock remain pending milestones.
 
 The detailed checkboxes below preserve the RED/GREEN execution recipe and commit checkpoints; they are not commit authorization.
+
+### Post-review corrective task
+
+**Scope:** Address both technical-review passes and the cache-upgrade failure reproduced in the browser without touching Modo para mostrar, audio, Settings navigation, or assets.
+
+- [x] Preserve incompatible/future raw storage and block ordinary overwrites.
+- [x] Separate editable limits from persisted compatibility and guard UI writers.
+- [x] Validate timestamp ordering, deadline equation, pause bounds, and status-specific timer fields.
+- [x] Keep legacy activity duration equal between accepted data and the runtime.
+- [x] Normalize ordinary writes/exports, cap `+1`, and centralize seed `dataVersion`.
+- [x] Treat existing empty storage as corrupt and preserve it byte for byte.
+- [x] Surface recovery persistently, roll back blocked writes, and offer the original raw backup.
+- [x] Preserve legacy collections above editor limits and quarantine values above hard safety ceilings.
+- [x] Close pause/deadline and backward-clock races; keep arbitrary-second legacy activities editable.
+- [x] Precache one complete fresh shell and reproduce upgrade plus offline acceptance for `1.0.11`.
+- [ ] Obtain separate authorization before commit or push.
 
 ---
 
@@ -272,7 +289,7 @@ Suggested message: `fix: render persisted content safely`.
 
 - [ ] **Step 1: Change version atomically**
 
-Bump `1.0.7` to `1.0.8` in `APP_INFO.version`, `PWA_CACHE.appVersion` and `ready-toddler-go-v1.0.8`. Do not change asset registry/list unless files are added or removed.
+Bump `1.0.7` to `1.0.8` for the original Gate A commit. The authorized post-review correction coordinates `1.0.11` in `APP_INFO.version`, `PWA_CACHE.appVersion` and `ready-toddler-go-v1.0.11`; intermediate local bumps were never committed. Do not change the asset registry unless files are added or removed.
 
 - [ ] **Step 2: Verify contract test**
 
@@ -323,7 +340,7 @@ At 360, 390 and 430 px verify onboarding/Home, preset, pause/resume, `+1`, resta
 
 - [ ] **Step 6: Validate PWA baseline**
 
-Confirm SW registers, cache name is v1.0.8, all 17 runtime assets remain reachable, then perform one offline reload. Record that deeper SW strategy fixes remain P1.
+Confirm SW registers, cache name is v1.0.11, all runtime assets remain reachable, upgrade an existing cached client, then perform one offline reload. Record that fallback-by-request-type and runtime cache lifetime remain P1.
 
 - [ ] **Step 7: Update audit evidence**
 
