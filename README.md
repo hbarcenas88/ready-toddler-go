@@ -24,7 +24,7 @@ http://127.0.0.1:8809/
 2. Complete or skip onboarding.
 3. Start a quick countdown from the Home chips.
 4. Start an activity from the favorite activity cards.
-5. Test pause, resume, add one minute, restart, finish/complete, lock screen, and long-press unlock.
+5. Test pause, resume, add one minute, restart, finish/complete, “Modo para mostrar”, protected reload, explicit hide, and exit.
 6. Open Settings and test language, sound, usage mode, PIN, activity editing, export/import, history, and repair app.
 7. Reload the page and verify saved state returns.
 
@@ -238,7 +238,7 @@ To replace a sound, place the file under `assets/sounds/...`, update the matchin
 - Journey and visual preferences save.
 - Activity timers start from Home and Activities.
 - Pause, resume, add one minute, restart, complete early, finish now, and Home return work.
-- Temporary screen lock disables controls and long-press unlock works.
+- “Modo para mostrar” keeps scene/time visible, ignores casual taps, reveals adult controls after a 1.25-second hold, and hides them after 8 seconds of inactivity.
 - Child can touch mode asks for PIN setup and protects adult sections.
 - Adult controls mode does not ask for PIN constantly.
 - localStorage persists after reload.

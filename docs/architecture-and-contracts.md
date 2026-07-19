@@ -12,9 +12,11 @@ Estado de referencia: 2026-07-18. Aplicación vanilla, offline-first y sin servi
 | Registry de ilustraciones y sonidos | `src/assets.js` | UI, precarga y cache parten del mismo inventario verificable. |
 | Colores, tipografía, espacios, radios, sombras y motion | `styles/tokens.css` | Los demás CSS consumen tokens; no crean una segunda paleta. |
 | Estado observable de la sesión | `src/state.js` | La UI renderiza estado; no guarda drafts importantes solo en el DOM. |
-| Persistencia, migración, import/export y reset | `src/storage.js` | Solo opera dentro del namespace de la app y valida el esquema completo. |
+| Persistencia, import/export y reset | `src/storage.js` | Solo opera dentro del namespace de la app y valida el esquema completo. |
+| Migración de datos | `src/dataMigrations.js` | Convierte versiones anteriores de forma determinista sin tocar raw futuro o fallido. |
 | Orquestación de carga, recovery y saves UI/runtime | `src/persistence.js` | Convierte fallos de persistencia en rollback visible; ningún consumidor finge éxito. |
 | Reloj y progreso | `src/timerEngine.js` | Existe un único runtime temporal; la UI nunca crea timers paralelos. |
+| Revelado y auto-ocultado de controles | `src/presentationMode.js` | Coordina el hold adulto y la sesión efímera de la banda. |
 | Registro PWA y wake lock | `src/pwa.js` | Opera únicamente sobre el scope/registro de esta app. |
 | Shell offline y cache versionado | `service-worker.js` | Versión, cache y assets cambian coordinadamente. |
 
@@ -75,10 +77,12 @@ La aplicación no debe depender de nodos DOM sobrevivientes a un render. Los for
 - Mantiene visibles escena, personaje, progreso, tiempo y texto narrativo.
 - Oculta pausa, `+1`, reinicio, finalizar y Home para evitar toques infantiles accidentales.
 - Muestra un indicador discreto de modo protegido.
-- Una pulsación adulta deliberada de 1 a 1.5 segundos sobre el indicador o el tiempo revela una banda de controles.
-- El gesto no depende de conservar un botón durante cada tick del timer; su estado vive fuera del subtree que se actualiza.
-- La banda se vuelve a ocultar por acción explícita o timeout centralizado y cancelable. No modifica el reloj.
-- Fondo no interactivo, foco, lector de pantalla y teclado reflejan el mismo estado (`inert`/focus management donde aplique).
+- `activeTimer.presentationMode` es el único estado persistido del modo.
+- `state.presentationControlsVisible` es sesión efímera y nunca se exporta.
+- Un hold de 1.25 segundos sobre el escudo revela la banda.
+- La banda se oculta tras 8 segundos sin interacción, por acción explícita, blur o pestaña oculta.
+- El escudo y la banda viven en `#presentation-controls`, fuera del subtree actualizado por `runtime`.
+- Data v1 migra `screenLocked` a `presentationMode`; versiones futuras o fallos conservan el raw.
 
 ## Contrato de audio
 

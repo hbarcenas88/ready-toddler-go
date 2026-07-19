@@ -8,6 +8,7 @@ Esta carpeta es la fuente de verdad para evolucionar la aplicación de forma con
 - [`architecture-and-contracts.md`](architecture-and-contracts.md): propietarios de cada dato y contratos que ningún cambio debe romper.
 - [`design-direction.md`](design-direction.md): dirección visual acordada y especificación de “Modo para mostrar”.
 - [`quality-gates.md`](quality-gates.md): validaciones obligatorias antes de cerrar cada milestone.
+- [`superpowers/specs/2026-07-18-presentation-mode-design.md`](superpowers/specs/2026-07-18-presentation-mode-design.md): contrato aprobado de migración, interacción, accesibilidad y cierre de “Modo para mostrar”.
 
 ## Regla de mantenimiento
 

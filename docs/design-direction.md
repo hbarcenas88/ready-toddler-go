@@ -63,11 +63,12 @@ Estado protegido:
 
 Revelado adulto:
 
-- mantener 1 a 1.5 segundos el indicador o el tiempo;
+- mantener 1.25 segundos el escudo; el tiempo no es un target interactivo;
 - feedback visual progresivo sin destellos ni blur;
 - al completar, aparece una banda compacta de controles;
+- cada interacción adulta reinicia un auto-ocultado central de 8 segundos;
+- “Ocultar controles” protege inmediatamente y “Salir de Modo para mostrar” vuelve al estado adulto;
 - el timer continúa sin saltos y el gesto sobrevive a los ticks de UI;
-- se puede volver al estado protegido deliberadamente.
 
 No se conserva el overlay actual de pantalla completa ni el texto de “mantén para desbloquear” como modal bloqueante.
 

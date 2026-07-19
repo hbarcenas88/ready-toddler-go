@@ -42,7 +42,7 @@ El runner Node sin dependencias externas comprueba:
 - versión de app, `appVersion` y nombre de cache coordinados;
 - los 17 assets runtime del registry existen y coinciden con el precache;
 - todos los módulos `src/*.js` forman parte del shell offline;
-- claves ES/EN idénticas, con 175 entradas por idioma;
+- claves ES/EN idénticas, con 179 entradas por idioma;
 - ausencia de `localStorage.clear()` y `sessionStorage.clear()`;
 - `APP_STORAGE_PREFIX = "rtg:"` y `STORAGE_KEY = "rtg:app:v1"`;
 - un único intervalo del timer;
@@ -50,11 +50,11 @@ El runner Node sin dependencias externas comprueba:
 - normalización por allowlist de writes/exports, descarte de propiedades desconocidas y aislamiento de timer corrupto;
 - storage futuro, corrupto, vacío existente o inseguro no se reescribe y expone recovery con respaldo raw;
 - límites editables separados de techos persistidos, sin truncar texto ni colecciones legacy compatibles;
-- invariantes temporales de `activeTimer`, carreras pause/deadline, techo de `+1` y paridad entre duración aceptada/runtime;
+- invariantes temporales de `activeTimer`, carreras pause/deadline, techo de `+1`, paridad entre duración aceptada/runtime y reload protegido;
 - precache atómico y fresco antes de activar un nuevo shell;
 - `seedData.js` consume `STORAGE.dataVersion` en vez de duplicarlo;
 - preservación de una clave de otra app durante replace/reset;
-- recuperación de timer running/paused/completed e historial idempotente al vencer;
+- recuperación de timer running/paused/completed, migración v1→v2 e historial idempotente al vencer;
 - render seguro de strings hostiles y presencia de CSP local-only.
 
 Los gates de MIME, referencias i18n usadas, paleta/tokens, accesibilidad y estrategia avanzada del service worker siguen siendo trabajo futuro; no se atribuyen a esta suite.
@@ -71,7 +71,7 @@ Ejecutar en ES y EN, con viewport 360, 390 y 430 px:
 | Home | presets, favoritos, navegación y cero overflow; |
 | Countdown custom | draft sobrevive cambiar journey/visual; validación de 0 y máximos; |
 | Actividad | iniciar, pausar, reanudar, `+1`, reiniciar, finalizar y Home; |
-| Modo para mostrar | activar, toque casual inocuo, hold adulto, ocultar otra vez; |
+| Modo para mostrar | activar; tap casual inocuo; hold <1.25 s cancela; hold completo revela; interacción reinicia 8 s; auto-hide; ocultar; salir; blur protege; |
 | Reload corriendo | vuelve al timer correcto y continúa por timestamp; |
 | Reload pausado | vuelve pausado y permite continuar/cancelar; |
 | Reload vencido | registra y celebra exactamente una vez; |
@@ -86,7 +86,8 @@ Para cualquier cambio visual capturar evidencia de Home, timer normal, Modo para
 ## 5. Gate de timer y persistencia
 
 - Probar normal, pausa, reanudación, `+1`, reinicio, final temprano y final por tiempo.
-- Repetir reload en normal, pausado, protegido y justo después de vencer.
+- Repetir reload en normal, pausado, protegido y justo después de vencer; confirmar que el modo protegido persiste sin exponer la banda.
+- Probar upgrade de datos v1→v2: `screenLocked` migra a `presentationMode`; raw futuro o fallido queda intacto.
 - Confirmar que historial no se duplica.
 - Confirmar que no aparece un timer activo invisible.
 - Confirmar que `runtime.progress` es monotónico mientras corre, estable pausado y acotado 0…1.
@@ -117,7 +118,7 @@ Con DevTools > Application y en un origen de prueba limpio:
 3. activar Offline y recargar Home y timer;
 4. comprobar que requests de imagen/audio nunca reciben HTML fallback;
 5. simular fallo de un JS crítico y confirmar que el nuevo SW no activa incompleto;
-6. subir una versión de prueba y validar install → waiting/activate → cleanup, incluyendo un cliente con cache de la versión anterior;
+6. subir una versión de prueba y validar install → waiting/activate → cleanup, incluyendo un cliente con cache de la versión anterior y protected reload;
 7. reparar la app y confirmar que no actualiza/elimina registrations vecinos;
 8. probar instalación en Android y, si es objetivo, iOS.
 
