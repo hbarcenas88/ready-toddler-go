@@ -15,7 +15,13 @@ import {
   TIMER_TYPES,
   USE_MODES
 } from "./config.js";
-import { getActivityAsset, getJourneyAsset, getJourneyScene, getJourneySceneAsset } from "./assets.js";
+import {
+  getActivityAsset,
+  getCountdownScene,
+  getJourneyAsset,
+  getJourneyScene,
+  getJourneySceneAsset
+} from "./assets.js";
 import { isEditableText } from "./dataSchema.js";
 import { escapeAttribute, escapeHtml } from "./html.js";
 import { getActiveLanguage, setActiveLanguage, t } from "./i18n.js";
@@ -323,6 +329,9 @@ function renderTimerVisual(timer, activity, runtime, emoji) {
   if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.journey) {
     return renderJourneyScene(timer, Number(progress));
   }
+  if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.lionBreathing) {
+    return renderLionBreathingScene(Number(progress));
+  }
   if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.trafficLight) {
     const stage = runtime.progress > 0.72 ? "red" : runtime.progress > 0.42 ? "yellow" : "green";
     return `
@@ -373,7 +382,25 @@ function renderJourneyFallback(journeyId, progress) {
   `;
 }
 
+function renderLionBreathingScene(progress) {
+  const scene = getCountdownScene(COUNTDOWN_VISUALS.lionBreathing);
+  const stageIndex = Math.min(3, Math.max(0, Math.floor(progress * 4)));
+  const character = scene?.stages?.[stageIndex];
+  if (!scene?.background || !character) return renderJourneyFallback(DEFAULT_JOURNEY_ID, progress);
+  return `
+    <div class="journey-stage journey-stage-layered breathing-stage" style="${breathingSceneStyle(scene, progress)}">
+      <img class="journey-background" src="${scene.background}" alt="">
+      <div class="journey-character" aria-hidden="true">
+        <img src="${character}" alt="">
+      </div>
+    </div>
+  `;
+}
+
 function renderCompletedVisual(timer) {
+  if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.lionBreathing) {
+    return renderLionBreathingScene(1);
+  }
   if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.journey) {
     const journeyId = timer.journeyId || DEFAULT_JOURNEY_ID;
     const scene = getJourneyScene(journeyId);
@@ -396,6 +423,14 @@ function renderCompletedVisual(timer) {
   }
 
   return `<div class="celebration" aria-hidden="true">⭐ ✨ ⭐</div>`;
+}
+
+function breathingSceneStyle(scene, progress) {
+  return [
+    `--progress:${Math.max(0, Math.min(1, progress)).toFixed(4)}`,
+    `--journey-character-size:${scene.characterSize || "52%"}`,
+    `--journey-bottom:${scene.bottom || "7%"}`
+  ].join(";");
 }
 
 function journeySceneStyle(scene, progress) {

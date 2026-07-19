@@ -1,3 +1,5 @@
+import { COUNTDOWN_VISUALS, SOUND, TIMER_TYPES } from "./config.js";
+
 export const ASSETS = {
   icons: {
     app: "assets/icons/icon.svg",
@@ -23,13 +25,16 @@ export const ASSETS = {
       celebrationEmoji: "✨"
     },
     "airplane-airport": {
+      background: "assets/illustrations/journeys/airplane-airport/background.webp",
+      character: "assets/illustrations/journeys/airplane-airport/character.webp",
+      goal: "assets/illustrations/journeys/airplane-airport/goal.webp",
       fallback: "assets/illustrations/journeys/airplane-airport.svg",
-      characterSize: "36%",
-      startX: "4%",
-      endX: "68%",
-      bottom: "16%",
-      goalRight: "6%",
-      goalBottom: "14%",
+      characterSize: "46%",
+      startX: "2%",
+      endX: "60%",
+      bottom: "7%",
+      goalRight: "3%",
+      goalBottom: "5%",
       celebrationEmoji: "✨"
     },
     "car-finish": {
@@ -67,13 +72,26 @@ export const ASSETS = {
       character: "assets/illustrations/journeys/dinosaur-cave/character.webp",
       goal: "assets/illustrations/journeys/dinosaur-cave/goal.webp",
       fallback: "assets/illustrations/journeys/dinosaur-cave.svg",
-      characterSize: "34%",
+      characterSize: "45%",
       startX: "4%",
       endX: "68%",
       bottom: "9%",
       goalRight: "5%",
       goalBottom: "9%",
       celebrationEmoji: "✨"
+    }
+  },
+  countdownScenes: {
+    [COUNTDOWN_VISUALS.lionBreathing]: {
+      background: "assets/illustrations/countdowns/lion-breathing/background.webp",
+      stages: [
+        "assets/illustrations/countdowns/lion-breathing/angry.webp",
+        "assets/illustrations/countdowns/lion-breathing/regulating.webp",
+        "assets/illustrations/countdowns/lion-breathing/calm.webp",
+        "assets/illustrations/countdowns/lion-breathing/happy.webp"
+      ],
+      characterSize: "52%",
+      bottom: "7%"
     }
   },
   activities: {
@@ -86,7 +104,42 @@ export const ASSETS = {
     progressSoft: "assets/sounds/timers/progress-soft.wav",
     completeSoft: "assets/sounds/timers/finish.wav",
     completeNoticeable: "assets/sounds/timers/finish.wav",
-    tap: "assets/sounds/ui/tap.wav"
+    tap: "assets/sounds/ui/tap.wav",
+    defaultComplete: "assets/sounds/timers/complete-friendly.wav",
+    dinosaurStart: "assets/sounds/journeys/dinosaur/start.wav",
+    dinosaurProgress: "assets/sounds/journeys/dinosaur/progress.wav",
+    dinosaurComplete: "assets/sounds/journeys/dinosaur/complete.wav",
+    airplaneStart: "assets/sounds/journeys/airplane/start.wav",
+    airplaneProgress: "assets/sounds/journeys/airplane/progress.wav",
+    airplaneComplete: "assets/sounds/journeys/airplane/complete.wav",
+    lionStart: "assets/sounds/journeys/lion/start.wav",
+    lionStageRegulating: "assets/sounds/journeys/lion/stage-regulating.wav",
+    lionStageCalm: "assets/sounds/journeys/lion/stage-calm.wav",
+    lionStageHappy: "assets/sounds/journeys/lion/stage-happy.wav",
+    lionComplete: "assets/sounds/journeys/lion/complete.wav"
+  },
+  soundProfiles: {
+    default: {
+      [SOUND.events.start]: SOUND.ids.start,
+      [SOUND.events.progress]: SOUND.ids.progressSoft,
+      [SOUND.events.stage]: SOUND.ids.almostDone,
+      [SOUND.events.complete]: SOUND.ids.defaultComplete
+    },
+    "dinosaur-cave": {
+      [SOUND.events.start]: SOUND.ids.dinosaurStart,
+      [SOUND.events.progress]: SOUND.ids.dinosaurProgress,
+      [SOUND.events.complete]: SOUND.ids.dinosaurComplete
+    },
+    "airplane-airport": {
+      [SOUND.events.start]: SOUND.ids.airplaneStart,
+      [SOUND.events.progress]: SOUND.ids.airplaneProgress,
+      [SOUND.events.complete]: SOUND.ids.airplaneComplete
+    },
+    [COUNTDOWN_VISUALS.lionBreathing]: {
+      [SOUND.events.start]: SOUND.ids.lionStart,
+      [SOUND.events.stage]: [SOUND.ids.lionStageRegulating, SOUND.ids.lionStageCalm, SOUND.ids.lionStageHappy],
+      [SOUND.events.complete]: SOUND.ids.lionComplete
+    }
   }
 };
 
@@ -103,6 +156,18 @@ export function getJourneySceneAsset(scene, key) {
   if (scene[key]) return scene[key];
   if (key === "character" && scene.fallback) return scene.fallback;
   return null;
+}
+
+export function getCountdownScene(visual) {
+  return ASSETS.countdownScenes[visual] || null;
+}
+
+export function getCountdownSceneAssetList() {
+  return Array.from(new Set(
+    Object.values(ASSETS.countdownScenes).flatMap((scene) =>
+      [scene.background, ...(scene.stages || [])].filter(Boolean)
+    )
+  ));
 }
 
 export function getJourneyAssetList() {
@@ -123,4 +188,27 @@ export function getSoundAsset(soundId) {
 
 export function getSoundAssetList() {
   return Array.from(new Set(Object.values(ASSETS.sounds).filter(Boolean)));
+}
+
+function getTimerSoundProfile(timer) {
+  if (timer?.type !== TIMER_TYPES.countdown) {
+    return {
+      [SOUND.events.start]: SOUND.ids.start,
+      [SOUND.events.complete]: SOUND.ids.finish
+    };
+  }
+  if (timer?.visual === COUNTDOWN_VISUALS.lionBreathing) {
+    return ASSETS.soundProfiles[COUNTDOWN_VISUALS.lionBreathing];
+  }
+  if (timer?.journeyId && ASSETS.soundProfiles[timer.journeyId]) {
+    return ASSETS.soundProfiles[timer.journeyId];
+  }
+  return ASSETS.soundProfiles.default;
+}
+
+export function getTimerSoundCue(timer, event, stageIndex = 0) {
+  const profile = getTimerSoundProfile(timer);
+  const cue = profile[event] ?? ASSETS.soundProfiles.default[event] ?? null;
+  if (!Array.isArray(cue)) return cue;
+  return cue[Math.max(0, Math.min(cue.length - 1, stageIndex))] || null;
 }

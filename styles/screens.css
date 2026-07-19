@@ -212,7 +212,7 @@ body[data-presentation-controls="revealed"] .timer-screen.is-presentation-mode {
 .journey-stage {
   position: relative;
   width: 100%;
-  min-height: clamp(190px, 48vw, 280px);
+  min-height: clamp(230px, 62vw, 360px);
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: linear-gradient(180deg, #dff4ff, #fff0d4);
@@ -244,8 +244,8 @@ body[data-presentation-controls="revealed"] .timer-screen.is-presentation-mode {
   position: absolute;
   bottom: var(--journey-bottom, 10%);
   left: 0;
-  width: min(var(--journey-character-size, 34%), 148px);
-  max-width: 38%;
+  width: min(var(--journey-character-size, 34%), 188px);
+  max-width: 52%;
 }
 
 .journey-goal {
@@ -253,8 +253,19 @@ body[data-presentation-controls="revealed"] .timer-screen.is-presentation-mode {
   right: var(--journey-goal-right, 6%);
   bottom: var(--journey-goal-bottom, 10%);
   z-index: 1;
-  width: min(26%, 124px);
-  max-width: 30%;
+  width: min(32%, 156px);
+  max-width: 36%;
+}
+
+.breathing-stage .journey-character {
+  transform: none;
+}
+
+.breathing-stage .journey-character img {
+  left: 50%;
+  width: min(var(--journey-character-size, 52%), 248px);
+  max-width: 68%;
+  transform: translateX(-50%);
 }
 
 .journey-fallback-character {

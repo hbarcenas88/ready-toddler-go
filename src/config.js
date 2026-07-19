@@ -1,7 +1,7 @@
 export const APP_INFO = {
   fullName: "Ready, Toddler, Go!",
   shortName: "Toddler Go!",
-  version: "1.0.13",
+  version: "1.0.14",
   themeName: "pastelAdventure"
 };
 
@@ -107,10 +107,17 @@ export const USE_MODES = {
 export const COUNTDOWN_VISUALS = {
   journey: "journey",
   trafficLight: "trafficLight",
-  circle: "circle"
+  circle: "circle",
+  lionBreathing: "lionBreathing"
 };
 
 export const SOUND = {
+  events: {
+    start: "start",
+    progress: "progress",
+    stage: "stage",
+    complete: "complete"
+  },
   ids: {
     start: "start",
     almostDone: "almostDone",
@@ -118,11 +125,28 @@ export const SOUND = {
     progressSoft: "progressSoft",
     completeSoft: "completeSoft",
     completeNoticeable: "completeNoticeable",
-    tap: "tap"
+    tap: "tap",
+    defaultComplete: "defaultComplete",
+    dinosaurStart: "dinosaurStart",
+    dinosaurProgress: "dinosaurProgress",
+    dinosaurComplete: "dinosaurComplete",
+    airplaneStart: "airplaneStart",
+    airplaneProgress: "airplaneProgress",
+    airplaneComplete: "airplaneComplete",
+    lionStart: "lionStart",
+    lionStageRegulating: "lionStageRegulating",
+    lionStageCalm: "lionStageCalm",
+    lionStageHappy: "lionStageHappy",
+    lionComplete: "lionComplete"
   },
   intensity: {
     soft: "soft",
     noticeable: "noticeable"
+  },
+  durationMs: {
+    briefMax: 1500,
+    completionMin: 4800,
+    completionMax: 5500
   }
 };
 
