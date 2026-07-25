@@ -1,6 +1,6 @@
 const PWA_CACHE = {
-  appVersion: "1.0.14",
-  cacheName: "ready-toddler-go-v1.0.14",
+  appVersion: "1.0.15",
+  cacheName: "ready-toddler-go-v1.0.15",
   assets: [
     "./",
     "./index.html",
@@ -23,6 +23,7 @@ const PWA_CACHE = {
     "./src/timerEngine.js",
     "./src/ui.js",
     "./src/i18n.js",
+    "./src/journeyScene.js",
     "./src/assets.js",
     "./src/sounds.js",
     "./src/pwa.js",
@@ -32,7 +33,7 @@ const PWA_CACHE = {
     "./assets/illustrations/journeys/airplane-airport.svg",
     "./assets/illustrations/journeys/airplane-airport/background.webp",
     "./assets/illustrations/journeys/airplane-airport/character.webp",
-    "./assets/illustrations/journeys/airplane-airport/goal.webp",
+    "./assets/illustrations/journeys/airplane-airport/ramp.webp",
     "./assets/illustrations/journeys/car-finish.svg",
     "./assets/illustrations/journeys/rocket-moon.svg",
     "./assets/illustrations/journeys/train-station.svg",

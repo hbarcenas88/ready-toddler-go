@@ -1,7 +1,7 @@
 export const APP_INFO = {
   fullName: "Ready, Toddler, Go!",
   shortName: "Toddler Go!",
-  version: "1.0.14",
+  version: "1.0.15",
   themeName: "pastelAdventure"
 };
 
