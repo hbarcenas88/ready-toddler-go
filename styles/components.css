@@ -159,6 +159,99 @@
   padding: 0 var(--space-3);
 }
 
+.countdown-visual-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.countdown-visual-card {
+  display: grid;
+  min-height: var(--touch-target-min);
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 2px solid rgba(49, 65, 91, 0.1);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-small);
+  text-align: left;
+}
+
+.countdown-visual-card.is-selected {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 13%, white);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent), var(--shadow-small);
+}
+
+.countdown-visual-card:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+.countdown-visual-thumbnail {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--color-surface-warm);
+  object-fit: contain;
+}
+
+.countdown-visual-thumbnail-traffic {
+  grid-auto-flow: column;
+  align-content: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--color-ink);
+}
+
+.countdown-visual-thumbnail-traffic span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-sun);
+}
+
+.countdown-visual-thumbnail-traffic span:first-child { background: var(--color-primary); }
+.countdown-visual-thumbnail-traffic span:last-child { background: var(--color-danger); }
+
+.countdown-visual-thumbnail-circle {
+  border: 8px solid var(--color-primary);
+  background: conic-gradient(var(--color-sun) 0.6turn, var(--color-surface-warm) 0);
+}
+
+.countdown-visual-card-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.countdown-visual-card-copy strong {
+  font-size: var(--font-size-sm);
+}
+
+.countdown-visual-card-copy span {
+  color: var(--color-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.25;
+}
+
+.countdown-visual-card-lion {
+  border-color: color-mix(in srgb, var(--color-primary) 35%, white);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-warm));
+}
+
+@media (max-width: 374px) {
+  .countdown-visual-options { grid-template-columns: 1fr; }
+}
+
 .sheet-backdrop,
 .modal-backdrop {
   position: fixed;

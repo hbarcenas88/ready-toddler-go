@@ -19,7 +19,12 @@ import {
   subscribe
 } from "../src/state.js";
 import { enterPresentationMode, exitPresentationMode } from "../src/timerEngine.js";
-import { renderApp } from "../src/ui.js";
+import {
+  renderApp,
+  renderCountdownVisualOptions,
+  getCountdownVisualNavigation,
+  selectCountdownVisual
+} from "../src/ui.js";
 import { installMinimalBrowserEnvironment } from "./helpers/browser-env.mjs";
 
 function activeCountdown(overrides = {}) {
@@ -70,6 +75,56 @@ function installRenderRoots() {
   };
   return { appRoot, presentationRoot };
 }
+
+test("countdown presents four visible visual choices with lion breathing highlighted", () => {
+  installMinimalBrowserEnvironment();
+  globalThis.document = { documentElement: { lang: "en" } };
+  setActiveLanguage("es");
+  const markup = renderCountdownVisualOptions({ defaultVisual: "journey" });
+
+  for (const visual of ["journey", "lionBreathing", "trafficLight", "circle"]) {
+    assert.match(markup, new RegExp(`data-visual="${visual}"`));
+  }
+  assert.equal((markup.match(/data-action="select-countdown-visual"/g) || []).length, 4);
+  assert.equal((markup.match(/role="radio"/g) || []).length, 4);
+  assert.match(markup, /role="radiogroup"/);
+  assert.match(markup, /data-visual="journey"[\s\S]*tabindex="0"/);
+  assert.equal((markup.match(/tabindex="0"/g) || []).length, 1);
+  assert.equal((markup.match(/tabindex="-1"/g) || []).length, 3);
+  assert.match(markup, /Calma y respiraci[oó]n/);
+  assert.match(markup, /lion-breathing\/happy\.webp/);
+  assert.doesNotMatch(markup, /<select[^>]*data-change="countdown-visual"/);
+});
+
+test("countdown visual keyboard navigation wraps and supports Home and End", () => {
+  assert.equal(getCountdownVisualNavigation("journey", "ArrowRight"), "lionBreathing");
+  assert.equal(getCountdownVisualNavigation("journey", "ArrowLeft"), "circle");
+  assert.equal(getCountdownVisualNavigation("trafficLight", "Home"), "journey");
+  assert.equal(getCountdownVisualNavigation("trafficLight", "End"), "circle");
+  assert.equal(getCountdownVisualNavigation("circle", "ArrowDown"), "journey");
+  assert.equal(getCountdownVisualNavigation("journey", "Tab"), null);
+});
+
+test("countdown visual cards use one readable column at the supported 360px viewport", () => {
+  const componentsCss = readFileSync(new URL("../styles/components.css", import.meta.url), "utf8");
+
+  assert.match(
+    componentsCss,
+    /@media\s*\(max-width:\s*374px\)\s*\{[\s\S]*?\.countdown-visual-options\s*\{[^}]*grid-template-columns:\s*1fr/s
+  );
+});
+
+test("selecting a countdown visual preserves the selected journey", () => {
+  const data = createDefaultData("es");
+  data.countdownPreferences.defaultVisual = "journey";
+  data.countdownPreferences.lastUsedJourney = "dinosaur-cave";
+
+  selectCountdownVisual(data, "lionBreathing");
+
+  assert.equal(data.countdownPreferences.defaultVisual, "lionBreathing");
+  assert.equal(data.settings.countdownVisual, "lionBreathing");
+  assert.equal(data.countdownPreferences.lastUsedJourney, "dinosaur-cave");
+});
 
 test("renderApp treats persisted profile and activity values as text", () => {
   installMinimalBrowserEnvironment();
@@ -289,6 +344,44 @@ test("runtime ticks do not replace an unchanged presentation island", () => {
   renderApp();
 
   assert.equal(writes, 1);
+});
+
+test("layered journeys expose contact-layout state before and at arrival", () => {
+  const { appRoot } = installRenderRoots();
+  const data = createDefaultData("en");
+  data.onboardingCompleted = true;
+  data.activeTimer = activeCountdown({
+    journeyId: "airplane-airport",
+    presentationMode: false
+  });
+  setActiveLanguage("en");
+  setData(data);
+  setScreen(APP_SCREENS.timer);
+  setTimerRuntime({ remainingSeconds: 6, progress: 0.9, status: TIMER_STATUS.running });
+
+  renderApp();
+
+  assert.match(appRoot.innerHTML, /journey-stage journey-stage-layered/);
+  assert.match(appRoot.innerHTML, /data-arrived="false"/);
+  assert.match(appRoot.innerHTML, /--journey-character-left:/);
+  assert.match(appRoot.innerHTML, /--journey-goal-left:/);
+
+  data.activeTimer.status = TIMER_STATUS.completed;
+  setData(data);
+  setTimerRuntime({ remainingSeconds: 0, progress: 1, status: TIMER_STATUS.completed });
+  renderApp();
+
+  assert.match(appRoot.innerHTML, /data-arrived="true"/);
+});
+
+test("layered journey canvas sizes goals from registry variables, not a global cap", () => {
+  const screenCss = readFileSync(new URL("../styles/screens.css", import.meta.url), "utf8");
+
+  assert.match(screenCss, /left:\s*var\(--journey-character-left/);
+  assert.match(screenCss, /left:\s*var\(--journey-goal-left/);
+  assert.doesNotMatch(screenCss, /\.journey-goal\s*\{[^}]*transform:\s*translateX\(-50%\)/s);
+  assert.match(screenCss, /width:\s*var\(--journey-goal-size/);
+  assert.doesNotMatch(screenCss, /width:\s*min\(32%,\s*156px\)/);
 });
 
 test("presentation controls expose stable accessible semantics", () => {

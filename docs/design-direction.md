@@ -1,5 +1,7 @@
 # Dirección de diseño y experiencia
 
+Todo mockup, asset o cambio visual se rige además por el [Gate de producción visual](visual-production-gate.md). Ese gate es obligatorio: un mockup no puede sustituir arte infantil con emojis, iconos genéricos, CSS decorativo o una ilustración sin procedencia aprobada.
+
 Estado: dirección acordada, pendiente de implementación. La referencia compartida por la usuaria es inspiracional, no una instrucción de copiar literalmente componentes, mascota o composición.
 
 ## Norte visual
@@ -128,6 +130,7 @@ Validaciones obligatorias en 360, 390 y 430 px:
 - No rediseñar Settings, storage, import/export o navegación como efecto incidental.
 - No copiar literalmente la imagen de referencia.
 - No esconder fallos funcionales con animaciones o capas visuales.
+- No usar arte improvisado para simular una ilustración final en una propuesta visual.
 
 ## Criterio de aceptación visual
 

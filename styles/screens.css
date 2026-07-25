@@ -165,6 +165,60 @@
   gap: var(--space-5);
 }
 
+.timer-screen-journey {
+  align-content: stretch;
+}
+
+.timer-journey-shell {
+  position: relative;
+  display: flex;
+  min-height: min(760px, calc(100vh - (var(--space-4) * 2)));
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: calc(var(--radius-lg) + var(--space-2));
+  background: #dff4ff;
+  box-shadow: var(--shadow-soft);
+  isolation: isolate;
+}
+
+.timer-journey-shell .timer-journey-heading,
+.timer-journey-shell .timer-journey-reading,
+.timer-journey-shell .timer-journey-controls {
+  position: relative;
+  z-index: 3;
+}
+
+.timer-journey-shell .timer-journey-heading {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-5) 0;
+}
+
+.timer-journey-shell .timer-journey-reading {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding: calc(var(--space-5) * 2) var(--space-5) var(--space-3);
+  background: linear-gradient(180deg, transparent, rgba(255, 250, 240, 0.94) 45%);
+  text-align: center;
+}
+
+.timer-journey-shell .timer-journey-reading p {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: 800;
+}
+
+.timer-journey-shell .timer-journey-controls {
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+}
+
+.timer-journey-shell .timer-journey-controls .action-row {
+  justify-content: center;
+}
+
 .timer-screen.is-presentation-mode {
   padding-bottom: var(--presentation-protected-space);
 }
@@ -223,6 +277,23 @@ body[data-presentation-controls="revealed"] .timer-screen.is-presentation-mode {
   background: #dff4ff;
 }
 
+.timer-journey-shell .journey-stage-layered {
+  position: absolute;
+  inset: 0;
+  min-height: 100%;
+  border-radius: 0;
+}
+
+.journey-stage-layered::after {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  height: 42%;
+  background: linear-gradient(180deg, transparent, rgba(255, 247, 232, 0.8));
+  content: "";
+  pointer-events: none;
+}
+
 .journey-background {
   position: absolute;
   inset: 0;
@@ -234,37 +305,33 @@ body[data-presentation-controls="revealed"] .timer-screen.is-presentation-mode {
 
 .journey-character {
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  transform: translateX(calc(var(--journey-current-x, 4%) - 4%));
-  transition: transform var(--duration-normal) ease-out;
+  bottom: var(--journey-bottom, 10%);
+  left: var(--journey-character-left, 4%);
+  z-index: 3;
+  width: var(--journey-character-size, 34%);
+  transition: left var(--duration-normal) ease-out;
 }
 
 .journey-character img {
-  position: absolute;
-  bottom: var(--journey-bottom, 10%);
-  left: 0;
-  width: min(var(--journey-character-size, 34%), 188px);
-  max-width: 52%;
+  width: 100%;
 }
 
 .journey-goal {
   position: absolute;
-  right: var(--journey-goal-right, 6%);
+  left: var(--journey-goal-left, 82%);
   bottom: var(--journey-goal-bottom, 10%);
   z-index: 1;
-  width: min(32%, 156px);
-  max-width: 36%;
+  width: var(--journey-goal-size, 38%);
 }
 
 .breathing-stage .journey-character {
+  bottom: var(--journey-bottom, 7%);
+  left: 50%;
+  width: var(--journey-character-size, 52%);
   transform: none;
 }
 
 .breathing-stage .journey-character img {
-  left: 50%;
-  width: min(var(--journey-character-size, 52%), 248px);
-  max-width: 68%;
   transform: translateX(-50%);
 }
 

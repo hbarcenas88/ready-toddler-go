@@ -19,12 +19,17 @@ import {
 } from "../src/assets.js";
 import { getDictionaries } from "../src/i18n.js";
 import { getFallbackDurationMs } from "../src/sounds.js";
+import { assertJourneySceneContract } from "../src/journeyScene.js";
 import { rearmLionStageCue } from "../src/timerEngine.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 
 function readProjectFile(relativePath) {
   return readFileSync(new URL(`../${relativePath}`, import.meta.url), "utf8");
+}
+
+function resolveProject(relativePath) {
+  return `${projectRoot}${relativePath}`;
 }
 
 function sourceFiles() {
@@ -70,8 +75,8 @@ test("Spanish and English dictionaries keep exact key parity", () => {
   const esKeys = Object.keys(dictionaries.es).sort();
   const enKeys = Object.keys(dictionaries.en).sort();
 
-  assert.equal(esKeys.length, 181);
-  assert.equal(enKeys.length, 181);
+  assert.equal(esKeys.length, 189);
+  assert.equal(enKeys.length, 189);
   assert.deepEqual(esKeys, enKeys);
 });
 
@@ -104,6 +109,18 @@ test("runtime asset registry matches the service worker cache", () => {
   uniqueRegistry.forEach((asset) => assert.equal(existsSync(`${projectRoot}${asset}`), true, asset));
 });
 
+test("airplane uses a local approved boarding-ramp goal asset", () => {
+  const rampAsset = "assets/illustrations/journeys/airplane-airport/ramp.webp";
+  const scene = ASSETS.journeyScenes["airplane-airport"];
+  const serviceWorker = readProjectFile("service-worker.js");
+  const cachedRampOccurrences = countOccurrences(serviceWorker, `./${rampAsset}`);
+
+  assert.equal(scene.goal, rampAsset);
+  assert.ok(getJourneyAssetList().includes(scene.goal));
+  assert.equal(existsSync(resolveProject(scene.goal)), true);
+  assert.equal(cachedRampOccurrences, 1);
+});
+
 test("every application module is available in the offline shell", () => {
   const serviceWorker = readProjectFile("service-worker.js");
   const cachedModules = Array.from(
@@ -123,10 +140,10 @@ test("app and service worker versions remain coordinated", () => {
   const appVersion = serviceWorker.match(/appVersion:\s*"([^"]+)"/)?.[1];
   const cacheName = serviceWorker.match(/cacheName:\s*"([^"]+)"/)?.[1];
 
-  assert.equal(APP_INFO.version, "1.0.14");
+  assert.equal(APP_INFO.version, "1.0.15");
   assert.equal(STORAGE.dataVersion, 2);
-  assert.equal(appVersion, "1.0.14");
-  assert.equal(cacheName, "ready-toddler-go-v1.0.14");
+  assert.equal(appVersion, "1.0.15");
+  assert.equal(cacheName, "ready-toddler-go-v1.0.15");
   assert.equal(appVersion, APP_INFO.version);
   assert.equal(cacheName, `ready-toddler-go-v${APP_INFO.version}`);
 });
@@ -169,6 +186,12 @@ test("countdown scenes and timer sound cues resolve from the central registry", 
     getTimerSoundCue({ type: "activity", visual: null, journeyId: null }, SOUND.events.complete),
     SOUND.ids.finish
   );
+});
+
+test("layered journey scenes define valid arrival anchors", () => {
+  ["dinosaur-cave", "airplane-airport"].forEach((sceneId) => {
+    assert.doesNotThrow(() => assertJourneySceneContract(ASSETS.journeyScenes[sceneId], sceneId));
+  });
 });
 
 test("journey completion cues are a friendly five-second sequence while cues stay brief", () => {

@@ -1,5 +1,7 @@
 # Quality gates por milestone
 
+Antes de iniciar cualquier cambio visual, completar el [Gate de producción visual](visual-production-gate.md). La validación técnica no sustituye su revisión humana de coherencia editorial, narrativa y procedencia de assets.
+
 Estas validaciones son obligatorias y se ejecutan sobre el cambio real antes de commit. No existe autorización permanente para commits, pushes, instalaciones o upgrades.
 
 ## 1. Arranque local
@@ -82,6 +84,8 @@ Ejecutar en ES y EN, con viewport 360, 390 y 430 px:
 | Accesibilidad | teclado, foco, nombre de diálogo, lector de pantalla y targets 44 px; |
 
 Para cualquier cambio visual capturar evidencia de Home, timer normal, Modo para mostrar y finalización en los tres anchos.
+
+La evidencia visual debe identificar los assets reales usados. Si no existe arte aprobado para una pantalla, el mockup usa un wireframe neutro claramente marcado; no usa emojis, iconos aleatorios ni arte CSS como falso definitivo.
 
 ## 5. Gate de timer y persistencia
 
