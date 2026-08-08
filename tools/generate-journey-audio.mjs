@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { SOUND } from "../src/config.js";
 
 const sampleRate = 44_100;
 const root = resolve(import.meta.dirname, "..");
@@ -46,6 +47,26 @@ function addFriendlyPhrase(samples, start, key = 0) {
   });
 }
 
+function addCompletionSequence(samples, key = 0) {
+  for (let index = 0; index < SOUND.audioPlan.completion.calls; index += 1) {
+    addFriendlyPhrase(
+      samples,
+      0.2 + (index * SOUND.audioPlan.completion.phraseSpacingMs / 1000),
+      (key + index) % 3
+    );
+  }
+}
+
+function addDinosaurStartCall(samples, start) {
+  addSweep(samples, start, 0.48, 170, 240, 0.22);
+  addTone(samples, start + 0.12, 0.34, 220, 0.16, "softSquare");
+}
+
+function addAirplaneStartCall(samples, start) {
+  addTone(samples, start, 0.46, 110, 0.18, "softSquare");
+  addSweep(samples, start + 0.06, 0.4, 190, 470, 0.14);
+}
+
 function render(durationMs, compose) {
   const samples = new Float32Array(Math.ceil((durationMs / 1000) * sampleRate));
   compose(samples);
@@ -74,38 +95,36 @@ function write(relativePath, durationMs, compose) {
   writeFileSync(destination, render(durationMs, compose));
 }
 
-write("assets/sounds/timers/complete-friendly.wav", 5200, (samples) => {
-  addFriendlyPhrase(samples, 0.2, 0);
-  addFriendlyPhrase(samples, 1.85, 1);
-  addFriendlyPhrase(samples, 3.5, 2);
+write("assets/sounds/timers/complete-friendly.wav", SOUND.audioPlan.completion.durationMs, (samples) => {
+  addCompletionSequence(samples, 0);
 });
 
-write("assets/sounds/journeys/dinosaur/start.wav", 980, (samples) => {
-  addSweep(samples, 0.05, 0.7, 170, 240, 0.22);
-  addTone(samples, 0.25, 0.55, 220, 0.16, "softSquare");
+write("assets/sounds/journeys/dinosaur/start.wav", 1450, (samples) => {
+  for (let index = 0; index < SOUND.audioPlan.dinosaurStart.calls; index += 1) {
+    addDinosaurStartCall(samples, 0.05 + (index * 0.68));
+  }
 });
 write("assets/sounds/journeys/dinosaur/progress.wav", 720, (samples) => {
   addTone(samples, 0.05, 0.28, 329.63, 0.2, "triangle");
   addTone(samples, 0.35, 0.25, 392, 0.18, "triangle");
 });
-write("assets/sounds/journeys/dinosaur/complete.wav", 5200, (samples) => {
+write("assets/sounds/journeys/dinosaur/complete.wav", SOUND.audioPlan.completion.durationMs, (samples) => {
   addSweep(samples, 0.15, 0.85, 150, 260, 0.16);
-  addFriendlyPhrase(samples, 1.35, 0);
-  addFriendlyPhrase(samples, 3.15, 1);
+  addCompletionSequence(samples, 0);
 });
 
-write("assets/sounds/journeys/airplane/start.wav", 1050, (samples) => {
-  addTone(samples, 0.05, 0.9, 110, 0.18, "softSquare");
-  addSweep(samples, 0.12, 0.75, 190, 470, 0.14);
+write("assets/sounds/journeys/airplane/start.wav", 1450, (samples) => {
+  for (let index = 0; index < SOUND.audioPlan.airplaneStart.calls; index += 1) {
+    addAirplaneStartCall(samples, 0.05 + (index * 0.68));
+  }
 });
 write("assets/sounds/journeys/airplane/progress.wav", 860, (samples) => {
   addSweep(samples, 0.05, 0.7, 390, 620, 0.18);
   addTone(samples, 0.25, 0.45, 196, 0.09, "sine");
 });
-write("assets/sounds/journeys/airplane/complete.wav", 5100, (samples) => {
+write("assets/sounds/journeys/airplane/complete.wav", SOUND.audioPlan.completion.durationMs, (samples) => {
   addSweep(samples, 0.15, 0.95, 520, 250, 0.14);
-  addFriendlyPhrase(samples, 1.3, 1);
-  addFriendlyPhrase(samples, 3.0, 2);
+  addCompletionSequence(samples, 1);
 });
 
 write("assets/sounds/journeys/lion/start.wav", 1050, (samples) => {

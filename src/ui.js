@@ -16,11 +16,12 @@ import {
   USE_MODES
 } from "./config.js";
 import {
-  getActivityAsset,
+  ACTIVITY_VISUAL_FAMILIES,
+  getActivityScene,
   getCountdownScene,
-  getJourneyAsset,
   getJourneyScene,
-  getJourneySceneAsset
+  getJourneySceneAsset,
+  normalizeActivityAssetId
 } from "./assets.js";
 import { isEditableText } from "./dataSchema.js";
 import { escapeAttribute, escapeHtml } from "./html.js";
@@ -72,6 +73,7 @@ let eventsBound = false;
 const presentationRenderSignatures = new WeakMap();
 const presentationEventRoots = new WeakSet();
 let globalPresentationEventsBound = false;
+const ACTIVITY_ASSET_IDS = new Set(ACTIVITY_VISUAL_FAMILIES.map((family) => family.id));
 
 const STORAGE_RECOVERY_MESSAGE_KEYS = Object.freeze({
   [DATA_LOAD_STATUS.unsupportedVersion]: "storageRecoveryUnsupported",
@@ -120,17 +122,21 @@ function renderStorageRecovery(state) {
 
 function renderAppFrame(state, screen) {
   return `
-    ${renderHeader(state)}
-    <main>
-      ${screen === APP_SCREENS.onboarding ? renderOnboarding(state) : ""}
-      ${screen === APP_SCREENS.home ? renderHome(state) : ""}
-      ${screen === APP_SCREENS.countdown ? renderCountdownScreen(state) : ""}
-      ${screen === APP_SCREENS.activities ? renderActivitiesScreen(state) : ""}
-      ${screen === APP_SCREENS.settings ? renderSettingsScreen(state) : ""}
-      ${screen === APP_SCREENS.profile ? renderProfileScreen(state) : ""}
-      ${screen === APP_SCREENS.howTo ? renderHowToScreen() : ""}
-      ${screen === APP_SCREENS.history ? renderHistoryScreen(state) : ""}
-    </main>
+    <div class="storybook-screen" data-screen="${escapeAttribute(screen)}">
+      ${renderHeader(state)}
+      <main class="scene-canvas">
+        <div class="scene-reading-zone" data-reading-zone="app">
+          ${screen === APP_SCREENS.onboarding ? renderOnboarding(state) : ""}
+          ${screen === APP_SCREENS.home ? renderHome(state) : ""}
+          ${screen === APP_SCREENS.countdown ? renderCountdownScreen(state) : ""}
+          ${screen === APP_SCREENS.activities ? renderActivitiesScreen(state) : ""}
+          ${screen === APP_SCREENS.settings ? renderSettingsScreen(state) : ""}
+          ${screen === APP_SCREENS.profile ? renderProfileScreen(state) : ""}
+          ${screen === APP_SCREENS.howTo ? renderHowToScreen() : ""}
+          ${screen === APP_SCREENS.history ? renderHistoryScreen(state) : ""}
+        </div>
+      </main>
+    </div>
   `;
 }
 
@@ -139,7 +145,7 @@ function renderHeader(state) {
   return `
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">${escapeHtml(profile.avatar || "🌈")}</div>
+        <div class="brand-mark" aria-hidden="true">RTG</div>
         <div>
           <p class="eyebrow">${APP_INFO.shortName}</p>
           <h1 class="title">${escapeHtml(t("appGreeting", { name: profile.name }))}</h1>
@@ -227,12 +233,7 @@ function renderCountdownOptions(prefs) {
   return `
     <fieldset class="form-grid">
       ${renderCountdownVisualOptions(prefs)}
-      <label class="field">
-        <span>${t("journey")}</span>
-        <select data-change="journey">
-          ${JOURNEYS.map((journey) => `<option value="${journey.id}" ${prefs.lastUsedJourney === journey.id ? "selected" : ""}>${journey.emoji} ${t(journey.nameKey)}</option>`).join("")}
-        </select>
-      </label>
+      ${prefs.defaultVisual === COUNTDOWN_VISUALS.journey ? renderJourneyGallery(prefs) : ""}
     </fieldset>
   `;
 }
@@ -250,31 +251,15 @@ function renderActivitiesScreen(state) {
   `;
 }
 
-function renderActivityCard(activity) {
-  const id = escapeAttribute(activity.id);
-  const label = activityLabel(activity);
-  return `
-    <article class="activity-card" data-color="${escapeAttribute(activity.color)}">
-      <button class="ghost-button" type="button" data-action="start-activity" data-id="${id}" aria-label="${escapeAttribute(label)}">
-        <span class="emoji" aria-hidden="true">${escapeHtml(activity.emoji)}</span>
-        <strong>${escapeHtml(label)}</strong>
-        <span>${formatTime(activity.durationSeconds)}</span>
-      </button>
-      <div class="action-row">
-        <button class="ghost-button" type="button" data-action="toggle-favorite" data-id="${id}" aria-label="${t("favorite")}">${activity.favorite ? "★" : "☆"}</button>
-        <button class="ghost-button" type="button" data-action="open-activity-form" data-id="${id}">${t("edit")}</button>
-      </div>
-    </article>
-  `;
-}
-
 function renderActivityCardV2(activity) {
   const id = escapeAttribute(activity.id);
   const label = activityLabel(activity);
+  const assetId = normalizeActivityAssetId(activity.id, activity.assetId);
+  const scene = getActivityScene(assetId);
   return `
     <article class="activity-card" data-color="${escapeAttribute(activity.color)}">
-      <button class="activity-main-button" type="button" data-action="start-activity" data-id="${id}" aria-label="${escapeAttribute(label)}">
-        <span class="activity-emoji" aria-hidden="true">${escapeHtml(activity.emoji)}</span>
+      <button class="activity-main-button" type="button" data-action="start-activity" data-id="${id}" data-reading-zone="${escapeAttribute(scene.readingZone || "bottom")}" aria-label="${escapeAttribute(label)}">
+        ${renderActivitySceneThumbnail({ ...activity, assetId })}
         <span class="activity-title">${escapeHtml(label)}</span>
         <span class="duration-badge">${formatDurationBadge(activity.durationSeconds)}</span>
       </button>
@@ -282,7 +267,7 @@ function renderActivityCardV2(activity) {
         <button class="favorite-button ${activity.favorite ? "is-favorite" : ""}" type="button" data-action="toggle-favorite" data-id="${id}" aria-label="${t("favorite")}">
           <span aria-hidden="true">${activity.favorite ? "&#9829;" : "&#9825;"}</span>
         </button>
-        <button class="edit-chip" type="button" data-action="open-activity-form" data-id="${id}">
+        <button class="edit-chip" type="button" data-action="open-activity-form" data-id="${id}" aria-label="${escapeAttribute(t("edit"))}">
           <span aria-hidden="true">&#9998;</span>
           <span>${t("edit")}</span>
         </button>
@@ -296,7 +281,7 @@ function renderTimerScreen(state) {
   if (!timer) return renderAppFrame(state, APP_SCREENS.home);
   const activity = timer.activityId ? state.data.activities.find((item) => item.id === timer.activityId) : null;
   const runtime = state.timerRuntime;
-  const emoji = activity?.emoji || JOURNEYS.find((journey) => journey.id === timer.journeyId)?.emoji || "⏳";
+  const emoji = JOURNEYS.find((journey) => journey.id === timer.journeyId)?.emoji || "⏳";
   const isCountdown = timer.type === TIMER_TYPES.countdown;
   const title = timer.name || timer.label || t("quickCountdown");
   const isCompleted = timer.status === TIMER_STATUS.completed;
@@ -305,20 +290,21 @@ function renderTimerScreen(state) {
     && timer.visual === COUNTDOWN_VISUALS.journey;
 
   return `
-    <main class="timer-screen${isJourneyCanvas ? " timer-screen-journey" : ""}${presentationActive ? " is-presentation-mode" : ""}">
-      <section class="${isJourneyCanvas ? "timer-journey-shell" : "card grid"}">
+    <main class="storybook-screen timer-screen${isJourneyCanvas ? " timer-screen-journey" : ""}${presentationActive ? " is-presentation-mode" : ""}" data-screen="${APP_SCREENS.timer}">
+      <section class="scene-canvas ${isJourneyCanvas ? "timer-journey-shell" : "timer-scene-shell"}">
         <div class="timer-journey-heading">
           <p class="eyebrow">${isCountdown ? t("quickCountdown") : t("activities")}</p>
           <h1 class="section-title">${escapeHtml(title)}</h1>
         </div>
         ${isCompleted ? renderCompletedVisual(timer) : renderTimerVisual(timer, activity, runtime, emoji)}
-        <div class="timer-journey-reading">
+        <div class="scene-reading-zone timer-journey-reading" data-reading-zone="${isJourneyCanvas ? "top" : "bottom"}">
           ${state.data.settings.showCountdownNumbers || !isCountdown ? `<div class="time-display">${formatTime(runtime.remainingSeconds)}</div>` : ""}
           <p>${escapeHtml(isCountdown ? (runtime.remainingSeconds <= 60 ? t("almostDone") : t("calmCountdown")) : t(activity?.phraseKey || "calmCountdown"))}</p>
+          ${isJourneyCanvas && isCompleted ? renderTimerDone(timer, activity, true) : ""}
         </div>
-        <div class="timer-journey-controls">
+        <div class="scene-controls timer-journey-controls">
           ${isCompleted
-          ? renderTimerDone(timer, activity)
+          ? (isJourneyCanvas ? "" : renderTimerDone(timer, activity))
           : presentationActive
             ? ""
             : renderTimerControls(timer)}
@@ -330,31 +316,54 @@ function renderTimerScreen(state) {
 
 function renderTimerVisual(timer, activity, runtime, emoji) {
   const progress = runtime.progress.toFixed(4);
+  if (timer.type === TIMER_TYPES.activity) {
+    return renderActivityTimerScene(activity || { assetId: "activity-generic" }, runtime.progress);
+  }
   if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.journey) {
     return renderJourneyScene(timer, Number(progress));
   }
-  if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.lionBreathing) {
-    return renderLionBreathingScene(Number(progress));
-  }
   if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.trafficLight) {
-    const stage = runtime.progress > 0.72 ? "red" : runtime.progress > 0.42 ? "yellow" : "green";
-    return `
-      <div class="traffic-light" aria-hidden="true">
-        <span class="green ${stage === "green" ? "is-on" : ""}"></span>
-        <span class="yellow ${stage === "yellow" ? "is-on" : ""}"></span>
-        <span class="red ${stage === "red" ? "is-on" : ""}"></span>
-      </div>
-    `;
+    return renderTrafficLightScene(Number(progress));
   }
   return `
     <div class="progress-wrap">
-      <div class="progress-ring" style="--progress:${progress}"><div class="progress-ring-inner">${escapeHtml(activity ? activity.emoji : emoji)}</div></div>
-      ${activity ? `<img src="${escapeAttribute(getActivityAsset(activity.assetId))}" alt="" width="180" height="130">` : ""}
+      <div class="progress-ring" style="--progress:${progress}"><div class="progress-ring-inner">${escapeHtml(emoji)}</div></div>
     </div>
   `;
 }
 
-function renderJourneyScene(timer, progress) {
+export function renderActivityTimerScene(activity, progress) {
+  const assetId = normalizeActivityAssetId(activity?.id, activity?.assetId);
+  const scene = getActivityScene(assetId);
+  const safeProgress = Math.max(0, Math.min(1, Number(progress) || 0));
+  const sceneStyle = [
+    `--scene-progress:${safeProgress.toFixed(4)}`,
+    `--scene-subject-size:${scene.subjectSize || "48%"}`,
+    `--scene-subject-left:${scene.subjectLeft || "26%"}`,
+    `--scene-subject-bottom:${scene.subjectBottom || "10%"}`
+  ].map(escapeAttribute).join(";");
+
+  return `<div class="activity-timer-scene scene-canvas" data-scene="${escapeAttribute(scene.id || "activity-generic")}" data-reading-zone="${escapeAttribute(scene.readingZone || "bottom")}" style="${sceneStyle}" aria-hidden="true">
+    ${scene.background ? `<img class="activity-scene-background" src="${escapeAttribute(scene.background)}" alt="">` : ""}
+    ${scene.subject ? `<img class="activity-scene-subject" src="${escapeAttribute(scene.subject)}" alt="">` : ""}
+    ${scene.ambient === "lion-breathe" ? '<span class="lion-breath-motes" aria-hidden="true"></span>' : ""}
+  </div>`;
+}
+
+export function renderActivitySceneThumbnail(activity) {
+  const scene = getActivityScene(activity.assetId);
+  const sceneStyle = [
+    `--activity-subject-size:${scene.subjectSize || "48%"}`,
+    `--activity-subject-left:${scene.subjectLeft || "26%"}`,
+    `--activity-subject-bottom:${scene.subjectBottom || "10%"}`
+  ].map(escapeAttribute).join(";");
+  return `<span class="activity-scene-thumbnail" style="${sceneStyle}" aria-hidden="true">
+    ${scene.background ? `<img class="activity-scene-background" src="${escapeAttribute(scene.background)}" alt="">` : ""}
+    ${scene.subject ? `<img class="activity-scene-subject" src="${escapeAttribute(scene.subject)}" alt="">` : ""}
+  </span>`;
+}
+
+export function renderJourneyScene(timer, progress) {
   const journeyId = timer.journeyId || DEFAULT_JOURNEY_ID;
   const scene = getJourneyScene(journeyId);
   const background = getJourneySceneAsset(scene, "background");
@@ -362,44 +371,27 @@ function renderJourneyScene(timer, progress) {
   const goal = getJourneySceneAsset(scene, "goal");
   const hasLayeredScene = background && character && goal;
 
-  if (!hasLayeredScene) {
-    return renderJourneyFallback(journeyId, progress);
-  }
+  if (!hasLayeredScene) return "";
 
   const layout = getJourneySceneLayout(scene, progress);
   return `
-    <div class="journey-stage journey-stage-layered" data-arrived="${layout.arrived}" style="${journeySceneStyle(scene, progress)}">
+    <div class="journey-stage journey-stage-layered${layout.arrived ? " is-complete" : ""}" data-arrived="${layout.arrived}" style="${journeySceneStyle(scene, progress)}">
       <img class="journey-background" src="${background}" alt="">
       <img class="journey-goal" src="${goal}" alt="">
       <div class="journey-character" aria-hidden="true">
         <img src="${character}" alt="">
       </div>
+      ${layout.arrived ? '<span class="journey-arrival-overlay" aria-hidden="true"></span>' : ""}
     </div>
   `;
 }
 
-function renderJourneyFallback(journeyId, progress) {
-  return `
-    <div class="journey-stage" style="--progress:${progress.toFixed(4)}">
-      <img class="journey-fallback-character" src="${getJourneyAsset(journeyId)}" alt="">
-      <div class="finish-flag" aria-hidden="true">🏁</div>
-    </div>
-  `;
-}
-
-function renderLionBreathingScene(progress) {
-  const scene = getCountdownScene(COUNTDOWN_VISUALS.lionBreathing);
-  const stageIndex = Math.min(3, Math.max(0, Math.floor(progress * 4)));
-  const character = scene?.stages?.[stageIndex];
-  if (!scene?.background || !character) return renderJourneyFallback(DEFAULT_JOURNEY_ID, progress);
-  return `
-    <div class="journey-stage journey-stage-layered breathing-stage" style="${breathingSceneStyle(scene, progress)}">
-      <img class="journey-background" src="${scene.background}" alt="">
-      <div class="journey-character" aria-hidden="true">
-        <img src="${character}" alt="">
-      </div>
-    </div>
-  `;
+export function renderTrafficLightScene(progress) {
+  const scene = getCountdownScene(COUNTDOWN_VISUALS.trafficLight);
+  const safeProgress = Math.max(0, Math.min(1, Number(progress) || 0));
+  const signalState = safeProgress > 0.72 ? "red" : safeProgress > 0.42 ? "yellow" : "green";
+  if (!scene?.background || !scene.signal) return "";
+  return `<div class="traffic-light-scene" data-signal-state="${signalState}" aria-hidden="true"><img class="traffic-light-background" src="${escapeAttribute(scene.background)}" alt=""><img class="traffic-light-signal" src="${escapeAttribute(scene.signal)}" alt=""></div>`;
 }
 
 export function renderCountdownVisualOptions(prefs) {
@@ -407,9 +399,20 @@ export function renderCountdownVisualOptions(prefs) {
     <fieldset class="countdown-visual-options" role="radiogroup" aria-label="${escapeAttribute(t("visualMode"))}">
       <legend class="visually-hidden">${escapeHtml(t("visualMode"))}</legend>
       ${renderCountdownVisualCard(COUNTDOWN_VISUALS.journey, "countdownVisualJourney", "countdownVisualJourneyDescription", prefs)}
-      ${renderCountdownVisualCard(COUNTDOWN_VISUALS.lionBreathing, "countdownVisualLion", "countdownVisualLionDescription", prefs)}
       ${renderCountdownVisualCard(COUNTDOWN_VISUALS.trafficLight, "countdownVisualTrafficLight", "countdownVisualTrafficLightDescription", prefs)}
-      ${renderCountdownVisualCard(COUNTDOWN_VISUALS.circle, "countdownVisualCircle", "countdownVisualCircleDescription", prefs)}
+    </fieldset>
+  `;
+}
+
+export function renderJourneyGallery(prefs) {
+  const selectedJourney = prefs.lastUsedJourney || DEFAULT_JOURNEY_ID;
+  return `
+    <fieldset class="journey-gallery" role="radiogroup" aria-label="${escapeAttribute(t("journeyGallery"))}">
+      <legend>${escapeHtml(t("chooseJourney"))}</legend>
+      ${JOURNEYS.map((journey) => {
+        const selected = journey.id === selectedJourney;
+        return `<button class="journey-gallery-card${selected ? " is-selected" : ""}" type="button" role="radio" aria-checked="${selected}" aria-label="${escapeAttribute(selected ? `${t("selectedJourney")}: ${t(journey.nameKey)}` : t(journey.nameKey))}" data-action="select-countdown-journey" data-journey-id="${escapeAttribute(journey.id)}" tabindex="${selected ? "0" : "-1"}">${renderJourneyGalleryPreview(journey.id)}<span>${escapeHtml(t(journey.nameKey))}</span></button>`;
+      }).join("")}
     </fieldset>
   `;
 }
@@ -418,7 +421,7 @@ function renderCountdownVisualCard(visual, titleKey, descriptionKey, prefs) {
   const selected = prefs.defaultVisual === visual;
   return `
     <button
-      class="countdown-visual-card ${visual === COUNTDOWN_VISUALS.lionBreathing ? "countdown-visual-card-lion" : ""}${selected ? " is-selected" : ""}"
+      class="countdown-visual-card${selected ? " is-selected" : ""}"
       type="button"
       role="radio"
       aria-checked="${selected}"
@@ -436,20 +439,30 @@ function renderCountdownVisualCard(visual, titleKey, descriptionKey, prefs) {
 }
 
 function renderCountdownVisualThumbnail(visual) {
-  if (visual === COUNTDOWN_VISUALS.lionBreathing) {
-    const scene = getCountdownScene(visual);
-    const happyLion = scene?.stages?.at(-1);
-    return happyLion
-      ? `<img class="countdown-visual-thumbnail countdown-visual-thumbnail-lion" src="${escapeAttribute(happyLion)}" alt="">`
-      : "";
-  }
   if (visual === COUNTDOWN_VISUALS.journey) {
-    return `<img class="countdown-visual-thumbnail" src="${escapeAttribute(getJourneyAsset(DEFAULT_JOURNEY_ID))}" alt="">`;
+    return renderJourneyGalleryPreview(DEFAULT_JOURNEY_ID, "countdown-visual-thumbnail");
   }
   if (visual === COUNTDOWN_VISUALS.trafficLight) {
-    return `<span class="countdown-visual-thumbnail countdown-visual-thumbnail-traffic" aria-hidden="true"><span></span><span></span><span></span></span>`;
+    const scene = getCountdownScene(visual);
+    return scene?.signal
+      ? `<img class="countdown-visual-thumbnail" src="${escapeAttribute(scene.signal)}" alt="">`
+      : "";
   }
-  return `<span class="countdown-visual-thumbnail countdown-visual-thumbnail-circle" aria-hidden="true"></span>`;
+  return "";
+}
+
+function renderJourneyGalleryPreview(journeyId, extraClass = "") {
+  const scene = getJourneyScene(journeyId);
+  const background = getJourneySceneAsset(scene, "background");
+  const character = getJourneySceneAsset(scene, "character");
+  const goal = getJourneySceneAsset(scene, "goal");
+  if (!background || !character || !goal) return "";
+
+  return `<span class="journey-gallery-scene${extraClass ? ` ${escapeAttribute(extraClass)}` : ""}" style="${journeySceneStyle(scene, 0)}" aria-hidden="true">
+    <img class="journey-background" src="${escapeAttribute(background)}" alt="">
+    <img class="journey-goal" src="${escapeAttribute(goal)}" alt="">
+    <span class="journey-character"><img src="${escapeAttribute(character)}" alt=""></span>
+  </span>`;
 }
 
 export function selectCountdownVisual(data, visual) {
@@ -461,9 +474,7 @@ export function selectCountdownVisual(data, visual) {
 
 const COUNTDOWN_VISUAL_ORDER = Object.freeze([
   COUNTDOWN_VISUALS.journey,
-  COUNTDOWN_VISUALS.lionBreathing,
-  COUNTDOWN_VISUALS.trafficLight,
-  COUNTDOWN_VISUALS.circle
+  COUNTDOWN_VISUALS.trafficLight
 ]);
 
 export function getCountdownVisualNavigation(currentVisual, key) {
@@ -476,41 +487,25 @@ export function getCountdownVisualNavigation(currentVisual, key) {
   return COUNTDOWN_VISUAL_ORDER[(currentIndex + direction + COUNTDOWN_VISUAL_ORDER.length) % COUNTDOWN_VISUAL_ORDER.length];
 }
 
+export function getJourneyGalleryNavigation(currentJourneyId, key) {
+  const currentIndex = JOURNEYS.findIndex((journey) => journey.id === currentJourneyId);
+  if (currentIndex === -1) return null;
+  if (key === "Home") return JOURNEYS[0].id;
+  if (key === "End") return JOURNEYS.at(-1).id;
+  if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(key)) return null;
+  const direction = ["ArrowRight", "ArrowDown"].includes(key) ? 1 : -1;
+  return JOURNEYS[(currentIndex + direction + JOURNEYS.length) % JOURNEYS.length].id;
+}
+
 function renderCompletedVisual(timer) {
-  if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.lionBreathing) {
-    return renderLionBreathingScene(1);
+  if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.trafficLight) {
+    return renderTrafficLightScene(1);
   }
   if (timer.type === TIMER_TYPES.countdown && timer.visual === COUNTDOWN_VISUALS.journey) {
-    const journeyId = timer.journeyId || DEFAULT_JOURNEY_ID;
-    const scene = getJourneyScene(journeyId);
-    const background = getJourneySceneAsset(scene, "background");
-    const character = getJourneySceneAsset(scene, "character");
-    const goal = getJourneySceneAsset(scene, "goal");
-
-    if (background && character && goal) {
-      const layout = getJourneySceneLayout(scene, 1);
-      return `
-        <div class="journey-stage journey-stage-layered is-complete" data-arrived="${layout.arrived}" style="${journeySceneStyle(scene, 1)}">
-          <img class="journey-background" src="${background}" alt="">
-          <img class="journey-goal" src="${goal}" alt="">
-          <div class="journey-character" aria-hidden="true">
-            <img src="${character}" alt="">
-          </div>
-          <div class="journey-celebration" aria-hidden="true">${scene.celebrationEmoji || "✨"}</div>
-        </div>
-      `;
-    }
+    return renderJourneyScene(timer, 1);
   }
 
   return `<div class="celebration" aria-hidden="true">⭐ ✨ ⭐</div>`;
-}
-
-function breathingSceneStyle(scene, progress) {
-  return [
-    `--progress:${Math.max(0, Math.min(1, progress)).toFixed(4)}`,
-    `--journey-character-size:${scene.characterSize || "52%"}`,
-    `--journey-bottom:${scene.bottom || "7%"}`
-  ].join(";");
 }
 
 function journeySceneStyle(scene, progress) {
@@ -663,9 +658,9 @@ function syncPresentationFocus(root, previousState, nextState, previousFocusKey)
   });
 }
 
-function renderTimerDone(timer, activity) {
+function renderTimerDone(timer, activity, isJourneyCompletion = false) {
   const message = timer.type === TIMER_TYPES.activity ? t(activity?.finalKey || "timerDone") : t("timerDone");
-  return `<div class="grid"><h2 class="section-title">${escapeHtml(message)}</h2><button class="primary-button" type="button" data-action="timer-home">${t("backHome")}</button></div>`;
+  return `<div class="grid${isJourneyCompletion ? " timer-journey-completion" : ""}"><h2 class="section-title">${escapeHtml(message)}</h2><button class="primary-button" type="button" data-action="timer-home">${t("backHome")}</button></div>`;
 }
 
 function renderSettingsScreen(state) {
@@ -811,19 +806,19 @@ function renderHistoryScreen(state) {
 
 function renderBottomSheet() {
   const items = [
-    [APP_SCREENS.home, "home", "🏠"],
-    [APP_SCREENS.countdown, "quickCountdown", "⏳"],
-    [APP_SCREENS.activities, "activities", "🧸"],
-    [APP_SCREENS.profile, "childProfile", "🌈"],
-    [APP_SCREENS.howTo, "howToUse", "💡"],
-    [APP_SCREENS.settings, "adultSettings", "⚙"],
-    [APP_SCREENS.history, "simpleHistory", "⭐"]
+    [APP_SCREENS.home, "home"],
+    [APP_SCREENS.countdown, "quickCountdown"],
+    [APP_SCREENS.activities, "activities"],
+    [APP_SCREENS.profile, "childProfile"],
+    [APP_SCREENS.howTo, "howToUse"],
+    [APP_SCREENS.settings, "adultSettings"],
+    [APP_SCREENS.history, "simpleHistory"]
   ];
-  return `<div class="sheet-backdrop" data-action="close-sheet"></div><nav class="bottom-sheet" aria-label="${t("menu")}"><div class="action-row"><h2 class="section-title">${t("menu")}</h2><button class="ghost-button" type="button" data-action="close-sheet">${t("close")}</button></div><div class="grid">${items.map(([screen, key, icon]) => `<button class="secondary-button" type="button" data-action="nav" data-screen="${screen}">${icon} ${t(key)}</button>`).join("")}</div></nav>`;
+  return `<div class="sheet-backdrop" data-action="close-sheet"></div><nav class="bottom-sheet" aria-label="${t("menu")}"><div class="action-row"><h2 class="section-title">${t("menu")}</h2><button class="ghost-button" type="button" data-action="close-sheet">${t("close")}</button></div><div class="grid">${items.map(([screen, key]) => `<button class="secondary-button" type="button" data-action="nav" data-screen="${screen}">${t(key)}</button>`).join("")}</div></nav>`;
 }
 
 function renderModal(modal) {
-  return `<div class="modal-backdrop" data-action="close-modal"></div><section class="modal" role="dialog" aria-modal="true">${modal.type === "customCountdown" ? renderCustomCountdownModal() : ""}${modal.type === "activityForm" ? renderActivityFormModal(modal.activityId) : ""}${modal.type === "pinSetup" ? renderPinSetupModal(modal.pendingMode) : ""}${modal.type === "pinCheck" ? renderPinCheckModal(modal.section) : ""}</section>`;
+  return `<div class="modal-backdrop" data-action="close-modal"></div><section class="modal storybook-screen" role="dialog" aria-modal="true"><div class="scene-canvas"><div class="scene-reading-zone" data-reading-zone="modal">${modal.type === "customCountdown" ? renderCustomCountdownModal() : ""}${modal.type === "activityForm" ? renderActivityFormModal(modal.activityId) : ""}${modal.type === "pinSetup" ? renderPinSetupModal(modal.pendingMode) : ""}${modal.type === "pinCheck" ? renderPinCheckModal(modal.section) : ""}</div><div class="scene-controls"><button class="ghost-button" type="button" data-action="close-modal">${t("close")}</button></div></div></section>`;
 }
 
 function renderCustomCountdownModal() {
@@ -853,11 +848,11 @@ function activityDurationLimitSeconds(activity) {
   );
 }
 
-function renderActivityFormModal(activityId) {
+export function renderActivityFormModal(activityId) {
   const data = getState().data;
   const activity = activityId
     ? data.activities.find((item) => item.id === activityId)
-    : { id: "", name: { es: "", en: "" }, durationSeconds: 120, emoji: "⭐", favorite: false, color: "mint", phraseKey: "calmCountdown", finalKey: "timerDone", soundPreference: "default", assetId: "activity-placeholder", type: "custom", isDefault: false };
+    : { id: "", name: { es: "", en: "" }, durationSeconds: 120, emoji: "", favorite: false, color: "mint", phraseKey: "calmCountdown", finalKey: "timerDone", soundPreference: "default", assetId: ACTIVITY_VISUAL_FAMILIES[0].id, type: "custom", isDefault: false };
   const minimumDurationMinutes = 1 / 60;
   const maximumDurationMinutes = activityDurationLimitSeconds(activity) / 60;
   return `
@@ -866,7 +861,7 @@ function renderActivityFormModal(activityId) {
       <label class="field"><span>${t("activityName")} ES</span><input name="nameEs" required value="${escapeAttribute(activity.name.es || "")}" maxlength="${DATA_LIMITS.localizedNameLength}"></label>
       <label class="field"><span>${t("activityName")} EN</span><input name="nameEn" required value="${escapeAttribute(activity.name.en || "")}" maxlength="${DATA_LIMITS.localizedNameLength}"></label>
       <label class="field"><span>${t("duration")}</span><input name="durationMinutes" type="number" min="${minimumDurationMinutes}" max="${maximumDurationMinutes}" step="any" value="${activity.durationSeconds / 60}" data-original-seconds="${activity.durationSeconds}"></label>
-      <label class="field"><span>${t("activityIcon")}</span><input name="emoji" maxlength="${DATA_LIMITS.emojiLength}" value="${escapeAttribute(activity.emoji || "⭐")}"></label>
+      ${renderActivityVisualFamilyField(activity)}
       <label class="field"><span>${t("favorite")}</span><select name="favorite"><option value="true" ${activity.favorite ? "selected" : ""}>${t("done")}</option><option value="false" ${!activity.favorite ? "selected" : ""}>${t("no")}</option></select></label>
       <div class="action-row">
         <button class="primary-button" type="submit">${t("save")}</button>
@@ -876,6 +871,32 @@ function renderActivityFormModal(activityId) {
       </div>
     </form>
   `;
+}
+
+export function renderActivityVisualFamilyField(activity) {
+  const fixedAssetId = activity.isDefault ? normalizeActivityAssetId(activity.id, activity.assetId) : null;
+  const selectedAssetId = ACTIVITY_ASSET_IDS.has(activity.assetId)
+    ? activity.assetId
+    : ACTIVITY_VISUAL_FAMILIES[0].id;
+
+  if (fixedAssetId) {
+    const family = ACTIVITY_VISUAL_FAMILIES.find((item) => item.id === fixedAssetId);
+    return `<div class="field activity-visual-family" data-reading-zone="${escapeAttribute(getActivityScene(fixedAssetId).readingZone || "bottom")}">
+      <span>${escapeHtml(t("activityVisual"))}</span>
+      <input type="hidden" name="assetId" value="${escapeAttribute(fixedAssetId)}">
+      ${renderActivitySceneThumbnail({ assetId: fixedAssetId })}
+      <span>${escapeHtml(t(family.labelKey))}</span>
+    </div>`;
+  }
+
+  return `<fieldset class="field activity-visual-family" role="radiogroup" aria-label="${escapeAttribute(t("activityVisual"))}">
+    <legend>${escapeHtml(t("activityVisual"))}</legend>
+    ${ACTIVITY_VISUAL_FAMILIES.map((family) => `<label class="activity-visual-option" data-label-key="${escapeAttribute(family.labelKey)}">
+      <input type="radio" name="assetId" value="${escapeAttribute(family.id)}" ${selectedAssetId === family.id ? "checked" : ""}>
+      ${renderActivitySceneThumbnail({ assetId: family.id })}
+      <span>${escapeHtml(t(family.labelKey))}</span>
+    </label>`).join("")}
+  </fieldset>`;
 }
 
 function renderPinSetupModal(pendingMode) {
@@ -892,6 +913,7 @@ function bindEvents(root) {
   root.addEventListener("click", handleClick);
   root.addEventListener("change", handleChange);
   root.addEventListener("keydown", handleCountdownVisualKeyDown);
+  root.addEventListener("keydown", handleJourneyGalleryKeyDown);
   root.addEventListener("submit", handleSubmit);
 }
 
@@ -989,6 +1011,10 @@ function handleClick(event) {
   if (action === "select-countdown-visual" && selectCountdownVisual(data, button.dataset.visual)) {
     persistCurrentData();
   }
+  if (action === "select-countdown-journey") {
+    data.countdownPreferences.lastUsedJourney = button.dataset.journeyId || DEFAULT_JOURNEY_ID;
+    persistCurrentData();
+  }
   if (action === "label-suggestion") {
     const input = document.querySelector("input[name='label']");
     if (input) input.value = button.dataset.value;
@@ -1043,6 +1069,18 @@ function handleCountdownVisualKeyDown(event) {
   if (!selectCountdownVisual(getState().data, nextVisual)) return;
   if (!persistCurrentData()) return;
   document.querySelector(`[data-action="select-countdown-visual"][data-visual="${nextVisual}"]`)?.focus();
+}
+
+function handleJourneyGalleryKeyDown(event) {
+  const button = event.target.closest('[data-action="select-countdown-journey"][role="radio"]');
+  const group = button?.closest('.journey-gallery');
+  if (!button || !group) return;
+  const nextJourneyId = getJourneyGalleryNavigation(button.dataset.journeyId, event.key);
+  if (!nextJourneyId) return;
+  event.preventDefault();
+  getState().data.countdownPreferences.lastUsedJourney = nextJourneyId;
+  if (!persistCurrentData()) return;
+  document.querySelector(`[data-action="select-countdown-journey"][data-journey-id="${nextJourneyId}"]`)?.focus();
 }
 
 function actionNeedsProtection(action) {
@@ -1158,11 +1196,12 @@ function submitActivity(form) {
   }
   const nameEs = String(values.get("nameEs") || "");
   const nameEn = String(values.get("nameEn") || "");
-  const emoji = String(values.get("emoji") || "⭐");
+  const selectedAssetId = String(values.get("assetId") || "activity-generic");
+  const assetId = existing?.isDefault ? existing.id : selectedAssetId;
   if (
     !isEditableText(nameEs, DATA_LIMITS.localizedNameLength, true, existing?.name.es)
     || !isEditableText(nameEn, DATA_LIMITS.localizedNameLength, true, existing?.name.en)
-    || !isEditableText(emoji, DATA_LIMITS.emojiLength, false, existing?.emoji)
+    || !ACTIVITY_ASSET_IDS.has(assetId)
   ) {
     form.reportValidity?.();
     return;
@@ -1188,13 +1227,13 @@ function submitActivity(form) {
       requestedDurationSeconds,
       activityDurationLimitSeconds(existing)
     ),
-    emoji,
+    emoji: existing?.emoji || "",
     favorite: values.get("favorite") === "true",
     color: existing?.color || "mint",
     phraseKey: existing?.phraseKey || "calmCountdown",
     finalKey: existing?.finalKey || "timerDone",
     soundPreference: existing?.soundPreference || "default",
-    assetId: existing?.assetId || "activity-placeholder",
+    assetId,
     type: existing?.type || "custom",
     isDefault: existing?.isDefault || false
   };

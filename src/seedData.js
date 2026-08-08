@@ -22,7 +22,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseBrush",
     finalKey: "activityFinalBrush",
     soundPreference: "default",
-    assetId: "activity-placeholder",
+    assetId: "brush-teeth",
     type: "routine",
     isDefault: true
   },
@@ -36,7 +36,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseHands",
     finalKey: "activityFinalHands",
     soundPreference: "soft",
-    assetId: "activity-placeholder",
+    assetId: "wash-hands",
     type: "routine",
     isDefault: true
   },
@@ -50,7 +50,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseDressed",
     finalKey: "activityFinalDressed",
     soundPreference: "default",
-    assetId: "activity-placeholder",
+    assetId: "get-dressed",
     type: "routine",
     isDefault: true
   },
@@ -64,7 +64,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseToys",
     finalKey: "activityFinalToys",
     soundPreference: "default",
-    assetId: "activity-placeholder",
+    assetId: "clean-toys",
     type: "routine",
     isDefault: true
   },
@@ -78,7 +78,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseEat",
     finalKey: "activityFinalEat",
     soundPreference: "soft",
-    assetId: "activity-placeholder",
+    assetId: "eat",
     type: "routine",
     isDefault: true
   },
@@ -92,7 +92,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhrasePotty",
     finalKey: "activityFinalPotty",
     soundPreference: "soft",
-    assetId: "activity-placeholder",
+    assetId: "potty",
     type: "routine",
     isDefault: true
   },
@@ -106,7 +106,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseCalm",
     finalKey: "activityFinalCalm",
     soundPreference: "soft",
-    assetId: "activity-placeholder",
+    assetId: "calm-down",
     type: "calm",
     isDefault: true
   },
@@ -120,7 +120,7 @@ export const ORIGINAL_ACTIVITIES = [
     phraseKey: "activityPhraseLeave",
     finalKey: "activityFinalLeave",
     soundPreference: "noticeable",
-    assetId: "activity-placeholder",
+    assetId: "leave-home",
     type: "transition",
     isDefault: true
   }

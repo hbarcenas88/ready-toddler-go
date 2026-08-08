@@ -1,6 +1,6 @@
 const PWA_CACHE = {
-  appVersion: "1.0.15",
-  cacheName: "ready-toddler-go-v1.0.15",
+  appVersion: "1.0.16",
+  cacheName: "ready-toddler-go-v1.0.16",
   assets: [
     "./",
     "./index.html",
@@ -29,24 +29,55 @@ const PWA_CACHE = {
     "./src/pwa.js",
     "./assets/icons/icon.svg",
     "./assets/icons/icon-maskable.svg",
+    "./assets/illustrations/activities/activity-generic/background.webp",
+    "./assets/illustrations/activities/brush-teeth/background.webp",
+    "./assets/illustrations/activities/brush-teeth/subject.webp",
+    "./assets/illustrations/activities/wash-hands/background.webp",
+    "./assets/illustrations/activities/wash-hands/subject.webp",
+    "./assets/illustrations/activities/get-dressed/background.webp",
+    "./assets/illustrations/activities/get-dressed/subject.webp",
+    "./assets/illustrations/activities/clean-toys/background.webp",
+    "./assets/illustrations/activities/clean-toys/subject.webp",
+    "./assets/illustrations/activities/eat/background.webp",
+    "./assets/illustrations/activities/eat/subject.webp",
+    "./assets/illustrations/activities/potty/background.webp",
+    "./assets/illustrations/activities/potty/subject.webp",
+    "./assets/illustrations/activities/calm-down/background.webp",
+    "./assets/illustrations/activities/calm-down/subject.webp",
+    "./assets/illustrations/activities/leave-home/background.webp",
+    "./assets/illustrations/activities/leave-home/subject.webp",
     "./assets/illustrations/journeys/puppy-home.svg",
+    "./assets/illustrations/journeys/puppy-home/background.webp",
+    "./assets/illustrations/journeys/puppy-home/character.webp",
+    "./assets/illustrations/journeys/puppy-home/goal.webp",
+    "./assets/illustrations/journeys/puppy-home/gallery.webp",
     "./assets/illustrations/journeys/airplane-airport.svg",
     "./assets/illustrations/journeys/airplane-airport/background.webp",
     "./assets/illustrations/journeys/airplane-airport/character.webp",
-    "./assets/illustrations/journeys/airplane-airport/ramp.webp",
+    "./assets/illustrations/journeys/airplane-airport/goal.webp",
+    "./assets/illustrations/journeys/airplane-airport/gallery.webp",
     "./assets/illustrations/journeys/car-finish.svg",
+    "./assets/illustrations/journeys/car-finish/background.webp",
+    "./assets/illustrations/journeys/car-finish/character.webp",
+    "./assets/illustrations/journeys/car-finish/goal.webp",
+    "./assets/illustrations/journeys/car-finish/gallery.webp",
     "./assets/illustrations/journeys/rocket-moon.svg",
+    "./assets/illustrations/journeys/rocket-moon/background.webp",
+    "./assets/illustrations/journeys/rocket-moon/character.webp",
+    "./assets/illustrations/journeys/rocket-moon/goal.webp",
+    "./assets/illustrations/journeys/rocket-moon/gallery.webp",
     "./assets/illustrations/journeys/train-station.svg",
+    "./assets/illustrations/journeys/train-station/background.webp",
+    "./assets/illustrations/journeys/train-station/character.webp",
+    "./assets/illustrations/journeys/train-station/goal.webp",
+    "./assets/illustrations/journeys/train-station/gallery.webp",
     "./assets/illustrations/journeys/dinosaur-cave.svg",
     "./assets/illustrations/journeys/dinosaur-cave/background.webp",
     "./assets/illustrations/journeys/dinosaur-cave/character.webp",
     "./assets/illustrations/journeys/dinosaur-cave/goal.webp",
-    "./assets/illustrations/countdowns/lion-breathing/background.webp",
-    "./assets/illustrations/countdowns/lion-breathing/angry.webp",
-    "./assets/illustrations/countdowns/lion-breathing/regulating.webp",
-    "./assets/illustrations/countdowns/lion-breathing/calm.webp",
-    "./assets/illustrations/countdowns/lion-breathing/happy.webp",
-    "./assets/illustrations/activities/activity-placeholder.svg",
+    "./assets/illustrations/journeys/dinosaur-cave/gallery.webp",
+    "./assets/illustrations/countdowns/traffic-light/background.webp",
+    "./assets/illustrations/countdowns/traffic-light/signal.webp",
     "./assets/sounds/timers/start.wav",
     "./assets/sounds/timers/almost-done.wav",
     "./assets/sounds/timers/finish.wav",
@@ -58,11 +89,6 @@ const PWA_CACHE = {
     "./assets/sounds/journeys/airplane/start.wav",
     "./assets/sounds/journeys/airplane/progress.wav",
     "./assets/sounds/journeys/airplane/complete.wav",
-    "./assets/sounds/journeys/lion/start.wav",
-    "./assets/sounds/journeys/lion/stage-regulating.wav",
-    "./assets/sounds/journeys/lion/stage-calm.wav",
-    "./assets/sounds/journeys/lion/stage-happy.wav",
-    "./assets/sounds/journeys/lion/complete.wav",
     "./assets/sounds/ui/tap.wav"
   ]
 };
@@ -109,7 +135,10 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match("./index.html"));
+        .catch(() => {
+          if (event.request.mode === "navigate") return caches.match("./index.html");
+          return Response.error();
+        });
     })
   );
 });

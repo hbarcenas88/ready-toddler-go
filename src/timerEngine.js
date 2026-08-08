@@ -10,7 +10,7 @@ import { persistCurrentData } from "./persistence.js";
 import { resetPresentationModeSession } from "./presentationMode.js";
 import { getState, setScreen, setTimerRuntime } from "./state.js";
 import { vibrateCompletion, playTimerSound } from "./sounds.js";
-import { SOUND, APP_SCREENS, COUNTDOWN_VISUALS } from "./config.js";
+import { SOUND, APP_SCREENS } from "./config.js";
 import { releaseWakeLock, requestWakeLock } from "./pwa.js";
 
 let intervalId;
@@ -57,6 +57,7 @@ export function startTimer(timerInput) {
     return;
   }
   setScreen(APP_SCREENS.timer);
+  window.scrollTo?.(0, 0);
   playTimerSound(activeTimer, SOUND.events.start);
   requestWakeLock(state.data.settings.keepScreenAwake);
   startTicker();
@@ -167,12 +168,6 @@ export function addOneMinute() {
   timer.endsAt += addedSeconds * 1000;
   const remainingSeconds = Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000));
   if (remainingSeconds > timer.durationSeconds / 2) timerAudioFlags.progressPlayed = false;
-  if (timer.visual === COUNTDOWN_VISUALS.lionBreathing) {
-    const progress = timer.durationSeconds
-      ? Math.min(1, Math.max(0, 1 - remainingSeconds / timer.durationSeconds))
-      : 0;
-    timerAudioFlags.highestStagePlayed = rearmLionStageCue(timerAudioFlags.highestStagePlayed, progress);
-  }
   if (!saveAndRefresh()) return;
   if (timer.status === TIMER_STATUS.running) startTicker();
 }
@@ -275,24 +270,10 @@ function playCountdownCues(timer, remainingSeconds) {
   const progress = timer.durationSeconds
     ? Math.min(1, Math.max(0, 1 - remainingSeconds / timer.durationSeconds))
     : 0;
-  if (timer.visual === COUNTDOWN_VISUALS.lionBreathing) {
-    const stageIndex = Math.min(2, Math.floor(progress * 4) - 1);
-    if (stageIndex >= 0 && stageIndex > timerAudioFlags.highestStagePlayed) {
-      timerAudioFlags.highestStagePlayed = stageIndex;
-      playTimerSound(timer, SOUND.events.stage, stageIndex);
-    }
-    return;
-  }
-
   if (!timerAudioFlags.progressPlayed && progress >= 0.5) {
     timerAudioFlags.progressPlayed = true;
     playTimerSound(timer, SOUND.events.progress);
   }
-}
-
-export function rearmLionStageCue(highestStagePlayed, progress) {
-  const rearmedThroughStage = Math.min(2, Math.max(-1, Math.floor(progress * 4) - 1));
-  return Math.min(highestStagePlayed, rearmedThroughStage);
 }
 
 function runtimeFrom(timer, remainingSeconds) {

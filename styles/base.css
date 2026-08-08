@@ -11,9 +11,7 @@ body {
   min-height: 100%;
   margin: 0;
   color: var(--color-ink);
-  background:
-    radial-gradient(circle at top left, rgba(255, 211, 111, 0.35), transparent 34%),
-    linear-gradient(180deg, var(--color-bg), #fef1e6 58%, #f5fbf6);
+  background: var(--world-background);
   font-family: var(--font-family);
   line-height: var(--line-height);
 }
@@ -63,6 +61,28 @@ fieldset {
   padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) max(var(--space-5), env(safe-area-inset-bottom));
 }
 
+.storybook-screen {
+  min-block-size: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: clip;
+  background: var(--world-background);
+}
+
+.scene-canvas {
+  position: relative;
+  isolation: isolate;
+  min-block-size: clamp(25rem, 72dvh, 48rem);
+  overflow: clip;
+  background: var(--scene-background);
+}
+
+.scene-reading-zone,
+.scene-controls {
+  position: relative;
+  z-index: 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -71,5 +91,14 @@ fieldset {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-canvas *, .storybook-screen * {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
   }
 }

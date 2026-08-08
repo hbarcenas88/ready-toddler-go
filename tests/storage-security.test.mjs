@@ -9,8 +9,8 @@ import {
   TIMER_STATUS,
   TIMER_TYPES
 } from "../src/config.js";
-import { createDefaultData } from "../src/seedData.js";
-import { isEditableText } from "../src/dataSchema.js";
+import { createDefaultData, ORIGINAL_ACTIVITIES } from "../src/seedData.js";
+import { isEditableText, normalizeData } from "../src/dataSchema.js";
 import {
   DATA_LOAD_STATUS,
   exportData,
@@ -60,6 +60,41 @@ test("import rejects records that only satisfy the old shallow envelope", () => 
 
   assert.equal(validateImport(shallowCandidate), false);
   assert.equal(validateImport(exportData(createDefaultData("en"))), true);
+});
+
+test("custom activities persist the selected visual family", () => {
+  const data = createDefaultData("en");
+  const candidate = { ...data.activities[0], id: "custom-books", type: "custom", isDefault: false, assetId: "clean-toys" };
+
+  assert.equal(validateImport(exportData({ ...data, activities: [...data.activities, candidate] })), true);
+});
+
+test("legacy placeholder activity art normalizes without changing app data version", () => {
+  const data = createDefaultData("es");
+  data.activities[0].assetId = "activity-placeholder";
+  const normalized = normalizeData(data, "es");
+
+  assert.equal(normalized.dataVersion, STORAGE.dataVersion);
+  assert.equal(normalized.activities[0].assetId, "brush-teeth");
+});
+
+test("a custom legacy activity receives the illustrated generic scene, not an emoji placeholder", () => {
+  const data = createDefaultData("en");
+  data.activities.push({ ...data.activities[0], id: "custom-bed", type: "custom", isDefault: false, assetId: "activity-placeholder" });
+
+  assert.equal(normalizeData(data, "en").activities.at(-1).assetId, "activity-generic");
+});
+
+test("built-in activities normalize generic or invalid art back to their layered scene", () => {
+  for (const original of ORIGINAL_ACTIVITIES) {
+    for (const invalidAssetId of ["activity-generic", "invalid-activity-art"]) {
+      const data = createDefaultData("en");
+      const activity = data.activities.find((item) => item.id === original.id);
+      activity.assetId = invalidAssetId;
+
+      assert.equal(normalizeData(data, "en").activities.find((item) => item.id === original.id).assetId, original.id);
+    }
+  }
 });
 
 test("a valid export round-trips through strict normalization", () => {
@@ -371,6 +406,21 @@ test("malformed active timers are isolated while valid timers survive", () => {
   const normalized = replaceData(validData);
   assert.equal(normalized.activeTimer.id, validData.activeTimer.id);
   assert.equal(normalized.activeTimer.status, TIMER_STATUS.running);
+});
+
+test("retired Countdown values normalize to journeys without changing data version", () => {
+  const data = createDefaultData("es");
+  data.settings.countdownVisual = "lionBreathing";
+  data.countdownPreferences.defaultVisual = "circle";
+  data.activeTimer = countdownTimer({ visual: "lionBreathing", journeyId: "dinosaur-cave" });
+
+  const normalized = normalizeData(data, "es");
+
+  assert.equal(normalized.dataVersion, STORAGE.dataVersion);
+  assert.equal(normalized.settings.countdownVisual, COUNTDOWN_VISUALS.journey);
+  assert.equal(normalized.countdownPreferences.defaultVisual, COUNTDOWN_VISUALS.journey);
+  assert.equal(normalized.activeTimer.visual, COUNTDOWN_VISUALS.journey);
+  assert.equal(normalized.activeTimer.journeyId, "dinosaur-cave");
 });
 
 test("active timers reject a deadline unrelated to their duration and pauses", () => {

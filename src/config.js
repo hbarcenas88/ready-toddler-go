@@ -1,7 +1,7 @@
 export const APP_INFO = {
   fullName: "Ready, Toddler, Go!",
   shortName: "Toddler Go!",
-  version: "1.0.15",
+  version: "1.0.16",
   themeName: "pastelAdventure"
 };
 
@@ -106,9 +106,7 @@ export const USE_MODES = {
 
 export const COUNTDOWN_VISUALS = {
   journey: "journey",
-  trafficLight: "trafficLight",
-  circle: "circle",
-  lionBreathing: "lionBreathing"
+  trafficLight: "trafficLight"
 };
 
 export const SOUND = {
@@ -143,10 +141,23 @@ export const SOUND = {
     soft: "soft",
     noticeable: "noticeable"
   },
+  audioPlan: {
+    completion: {
+      calls: 4,
+      durationMs: 6700,
+      phraseSpacingMs: 1600
+    },
+    dinosaurStart: {
+      calls: 2
+    },
+    airplaneStart: {
+      calls: 2
+    }
+  },
   durationMs: {
     briefMax: 1500,
-    completionMin: 4800,
-    completionMax: 5500
+    completionMin: 6200,
+    completionMax: 7000
   }
 };
 
