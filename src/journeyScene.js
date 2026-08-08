@@ -21,34 +21,50 @@ export function getJourneySceneLayout(scene, progress) {
     scene?.characterVisualRightOffsetX,
     "characterVisualRightOffsetX"
   );
+  const characterVisualLeftOffsetX = percent(
+    scene?.characterVisualLeftOffsetX,
+    "characterVisualLeftOffsetX"
+  );
   const goalSize = percent(scene?.goalSize, "goalSize");
   const goalContactOffsetX = percent(scene?.goalContactOffsetX, "goalContactOffsetX");
   const goalVisualLeftOffsetX = percent(
     scene?.goalVisualLeftOffsetX,
     "goalVisualLeftOffsetX"
   );
+  const goalVisualRightOffsetX = percent(
+    scene?.goalVisualRightOffsetX,
+    "goalVisualRightOffsetX"
+  );
   const parsedProgress = Number(progress);
-  const normalizedProgress = Number.isFinite(parsedProgress)
-    ? Math.min(1, Math.max(0, parsedProgress))
-    : 0;
+  const normalizedProgress = Number.isNaN(parsedProgress)
+    ? 0
+    : Math.min(1, Math.max(0, parsedProgress));
   const characterContactX = startContactX + ((goalContactX - startContactX) * normalizedProgress);
   const characterLeftX = characterContactX - ((characterSize * characterContactOffsetX) / 100);
+  const goalLeftX = goalContactX - ((goalSize * goalContactOffsetX) / 100);
   const characterVisualRightX = characterLeftX + (
     (characterSize * characterVisualRightOffsetX) / 100
   );
-  const goalLeftX = goalContactX - ((goalSize * goalContactOffsetX) / 100);
+  const characterVisualLeftX = characterLeftX + (
+    (characterSize * characterVisualLeftOffsetX) / 100
+  );
   const goalVisualLeftX = goalLeftX + ((goalSize * goalVisualLeftOffsetX) / 100);
+  const goalVisualRightX = goalLeftX + ((goalSize * goalVisualRightOffsetX) / 100);
+  const visualGap = goalVisualLeftX - characterVisualRightX;
 
   return {
     progress: normalizedProgress,
     goalContactX,
     characterContactX,
     characterLeftX,
+    characterVisualLeftX,
     characterVisualRightX,
     goalLeftX,
     goalVisualLeftX,
-    visualGapX: goalVisualLeftX - characterVisualRightX,
-    arrived: normalizedProgress === 1
+    goalVisualRightX,
+    visualGap,
+    visualGapX: visualGap,
+    arrived: normalizedProgress >= 1
   };
 }
 
@@ -63,8 +79,15 @@ export function assertJourneySceneContract(scene, sceneId) {
   }
   for (const progress of [0, 0.5, 0.9]) {
     const layout = getJourneySceneLayout(scene, progress);
-    if (layout.visualGapX <= 0) {
+    if (layout.goalVisualLeftX - layout.characterVisualRightX <= 0) {
       throw new Error(`Invalid visual gap before arrival for journey scene ${sceneId}`);
+    }
+  }
+  for (const progress of [0, 0.5, 0.9, 1]) {
+    const layout = getJourneySceneLayout(scene, progress);
+    if (layout.characterVisualLeftX < 0 || layout.characterVisualRightX > 100
+      || layout.goalVisualLeftX < 0 || layout.goalVisualRightX > 100) {
+      throw new Error(`Invalid visible mobile bounds for journey scene ${sceneId}`);
     }
   }
   return { start, arrival };

@@ -10,17 +10,20 @@ import {
   STORAGE
 } from "../src/config.js";
 import {
+  ACTIVITY_VISUAL_FAMILIES,
   ASSETS,
+  getActivityScene,
+  getActivitySceneAssetList,
   getCountdownScene,
   getCountdownSceneAssetList,
   getJourneyAssetList,
   getSoundAssetList,
   getTimerSoundCue
 } from "../src/assets.js";
+import { JOURNEYS, ORIGINAL_ACTIVITIES } from "../src/seedData.js";
 import { getDictionaries } from "../src/i18n.js";
 import { getFallbackDurationMs } from "../src/sounds.js";
 import { assertJourneySceneContract } from "../src/journeyScene.js";
-import { rearmLionStageCue } from "../src/timerEngine.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -31,6 +34,87 @@ function readProjectFile(relativePath) {
 function resolveProject(relativePath) {
   return `${projectRoot}${relativePath}`;
 }
+
+test("storybook activity jobs cover every production scene and reject the known bad vapor export", () => {
+  const jobs = JSON.parse(readProjectFile("tools/storybook-asset-jobs.json"));
+  const ids = new Set(jobs.filter((job) => job.collection === "activities").map((job) => job.sceneId));
+
+  for (const id of ["activity-generic", "brush-teeth", "wash-hands", "get-dressed", "clean-toys", "eat", "potty", "calm-down", "leave-home"]) {
+    assert.ok(ids.has(id), `missing activity asset job: ${id}`);
+  }
+  assert.equal(jobs.some((job) => /environmental_1\/screen\.png$/i.test(job.source)), false);
+});
+
+test("storybook journey jobs provide every local layered role", () => {
+  const jobs = JSON.parse(readProjectFile("tools/storybook-asset-jobs.json"));
+
+  for (const journey of JOURNEYS) {
+    const roles = new Set(
+      jobs
+        .filter((job) => job.collection === "journeys" && job.sceneId === journey.id)
+        .map((job) => job.role)
+    );
+    assert.deepEqual(roles, new Set(["background", "character", "goal", "gallery"]), journey.id);
+  }
+});
+
+test("car and train destinations use the two approved clean storybook exports", () => {
+  const jobs = JSON.parse(readProjectFile("tools/storybook-asset-jobs.json"));
+  const carGoal = jobs.find((job) => job.id === "car-finish-goal");
+  const trainGoal = jobs.find((job) => job.id === "train-station-goal");
+
+  assert.equal(
+    carGoal.source,
+    "stitch_ready_toddler_go_storybook/premium_children_s_storybook_illustration_in_gouache_style_a_small_and_charming/screen.png"
+  );
+  assert.equal(
+    trainGoal.source,
+    "stitch_ready_toddler_go_storybook/premium_children_s_storybook_illustration_in_gouache_style_a_small_and_cozy/screen.png"
+  );
+  assert.doesNotMatch(trainGoal.source, /ready_toddler_go_tren_llega_a_la_estaci_n_temporizador/);
+});
+
+test("rocket cutout jobs require real transparent pixels after conversion", () => {
+  const jobs = JSON.parse(readProjectFile("tools/storybook-asset-jobs.json"));
+  const rocketCutouts = jobs.filter(
+    (job) => job.collection === "journeys" && job.sceneId === "rocket-moon" && job.mode === "cutout"
+  );
+
+  assert.ok(rocketCutouts.length > 0);
+  rocketCutouts.forEach((job) => assert.equal(job.requireTransparentPixels, true, job.id));
+});
+
+test("every built-in activity points to a layered local storybook scene", () => {
+  for (const activity of ORIGINAL_ACTIVITIES) {
+    const scene = getActivityScene(activity.assetId);
+    assert.equal(activity.assetId, activity.id);
+    assert.match(scene.background, /^assets\/illustrations\/activities\//);
+    assert.match(scene.subject, /^assets\/illustrations\/activities\//);
+  }
+});
+
+test("every journey has local background, character, destination, gallery art, and visual contact anchors", () => {
+  for (const journey of JOURNEYS) {
+    const scene = ASSETS.journeyScenes[journey.id];
+    for (const key of ["background", "character", "goal", "gallery"]) {
+      assert.match(scene[key], /^assets\/illustrations\/journeys\//, `${journey.id} ${key}`);
+    }
+    for (const key of ["startContactX", "goalContactX", "characterContactOffsetX", "goalContactOffsetX", "characterVisualRightOffsetX", "goalVisualLeftOffsetX"]) {
+      assert.ok(Number.parseFloat(scene[key]) >= 0, `${journey.id} ${key}`);
+    }
+  }
+});
+
+test("the generic activity scene stays a legacy-only illustrated fallback", () => {
+  const genericScene = getActivityScene("activity-generic");
+
+  assert.equal(genericScene.legacyFallback, true);
+  assert.equal(genericScene.subject, null);
+  assert.equal(
+    ACTIVITY_VISUAL_FAMILIES.some((family) => family.id === "activity-generic"),
+    false
+  );
+});
 
 function sourceFiles() {
   return readdirSync(new URL("../src/", import.meta.url))
@@ -75,9 +159,12 @@ test("Spanish and English dictionaries keep exact key parity", () => {
   const esKeys = Object.keys(dictionaries.es).sort();
   const enKeys = Object.keys(dictionaries.en).sort();
 
-  assert.equal(esKeys.length, 189);
-  assert.equal(enKeys.length, 189);
   assert.deepEqual(esKeys, enKeys);
+  assert.equal(esKeys.length, enKeys.length);
+  for (const family of ACTIVITY_VISUAL_FAMILIES) {
+    assert.ok(esKeys.includes(family.labelKey), `Spanish label missing for ${family.id}`);
+    assert.ok(enKeys.includes(family.labelKey), `English label missing for ${family.id}`);
+  }
 });
 
 test("legacy screenLocked exists only inside the v1 migration", () => {
@@ -91,9 +178,7 @@ test("legacy screenLocked exists only inside the v1 migration", () => {
   assert.match(migrationSource, /screenLocked/);
 });
 
-test("runtime asset registry matches the service worker cache", () => {
-  const serviceWorker = readProjectFile("service-worker.js");
-  const cachedAssets = Array.from(serviceWorker.matchAll(/"\.\/(assets\/[^"']+)"/g), (match) => match[1]);
+test("runtime Countdown registry contains local assets while cache changes remain deferred", () => {
   const registryAssets = [
     ...Object.values(ASSETS.icons),
     ...getJourneyAssetList(),
@@ -101,24 +186,28 @@ test("runtime asset registry matches the service worker cache", () => {
     ...Object.values(ASSETS.activities),
     ...getSoundAssetList()
   ];
-  const uniqueCached = Array.from(new Set(cachedAssets)).sort();
   const uniqueRegistry = Array.from(new Set(registryAssets)).sort();
 
-  assert.equal(uniqueRegistry.length, 37);
-  assert.deepEqual(uniqueCached, uniqueRegistry);
   uniqueRegistry.forEach((asset) => assert.equal(existsSync(`${projectRoot}${asset}`), true, asset));
 });
 
 test("airplane uses a local approved boarding-ramp goal asset", () => {
-  const rampAsset = "assets/illustrations/journeys/airplane-airport/ramp.webp";
+  const rampAsset = "assets/illustrations/journeys/airplane-airport/goal.webp";
   const scene = ASSETS.journeyScenes["airplane-airport"];
-  const serviceWorker = readProjectFile("service-worker.js");
-  const cachedRampOccurrences = countOccurrences(serviceWorker, `./${rampAsset}`);
 
   assert.equal(scene.goal, rampAsset);
-  assert.ok(getJourneyAssetList().includes(scene.goal));
   assert.equal(existsSync(resolveProject(scene.goal)), true);
-  assert.equal(cachedRampOccurrences, 1);
+});
+
+test("airplane renders the job-produced ramp asset whose measured anchors it validates", () => {
+  const jobs = JSON.parse(readProjectFile("tools/storybook-asset-jobs.json"));
+  const scene = ASSETS.journeyScenes["airplane-airport"];
+  const goalJob = jobs.find(
+    (job) => job.collection === "journeys" && job.sceneId === "airplane-airport" && job.role === "goal"
+  );
+
+  assert.equal(scene.goal, goalJob.output);
+  assert.doesNotThrow(() => assertJourneySceneContract(scene, "airplane-airport"));
 });
 
 test("every application module is available in the offline shell", () => {
@@ -140,12 +229,68 @@ test("app and service worker versions remain coordinated", () => {
   const appVersion = serviceWorker.match(/appVersion:\s*"([^"]+)"/)?.[1];
   const cacheName = serviceWorker.match(/cacheName:\s*"([^"]+)"/)?.[1];
 
-  assert.equal(APP_INFO.version, "1.0.15");
+  assert.equal(APP_INFO.version, "1.0.16");
   assert.equal(STORAGE.dataVersion, 2);
-  assert.equal(appVersion, "1.0.15");
-  assert.equal(cacheName, "ready-toddler-go-v1.0.15");
+  assert.equal(appVersion, "1.0.16");
+  assert.equal(cacheName, "ready-toddler-go-v1.0.16");
   assert.equal(appVersion, APP_INFO.version);
   assert.equal(cacheName, `ready-toddler-go-v${APP_INFO.version}`);
+});
+
+test("service worker precache mirrors the active scene registries without retired art", () => {
+  const serviceWorker = readProjectFile("service-worker.js");
+  const precacheRoutes = Array.from(
+    serviceWorker.matchAll(/^\s+"\.\/([^"]+)",?$/gm),
+    (match) => match[1]
+  );
+  const requiredRoutes = [
+    ...getActivitySceneAssetList(),
+    ...getJourneyAssetList(),
+    ...getCountdownSceneAssetList(),
+    ...getSoundAssetList()
+  ];
+
+  requiredRoutes.forEach((route) => {
+    assert.equal(
+      precacheRoutes.filter((cachedRoute) => cachedRoute === route).length,
+      1,
+      `expected one active precache route for ${route}`
+    );
+  });
+
+  [
+    "assets/illustrations/countdowns/lion-breathing/background.webp",
+    "assets/illustrations/activities/activity-placeholder.svg",
+    "assets/illustrations/journeys/airplane-airport/ramp.webp"
+  ].forEach((route) => {
+    assert.equal(
+      precacheRoutes.includes(route),
+      false,
+      `retired art must not be precached: ${route}`
+    );
+  });
+});
+
+test("every Journey runtime gallery is included in the Journey precache registry", () => {
+  const journeyPrecache = getJourneyAssetList();
+
+  Object.entries(ASSETS.journeyScenes).forEach(([journeyId, scene]) => {
+    assert.ok(scene.gallery, `${journeyId} must declare its runtime gallery`);
+    assert.equal(
+      journeyPrecache.filter((route) => route === scene.gallery).length,
+      1,
+      `${journeyId} gallery must be precached exactly once`
+    );
+  });
+});
+
+test("service worker only falls back to the app shell for navigation requests", () => {
+  const serviceWorker = readProjectFile("service-worker.js");
+
+  assert.match(
+    serviceWorker,
+    /catch\(\(\) => \{\s*if \(event\.request\.mode === "navigate"\) return caches\.match\("\.\/index\.html"\);/s
+  );
 });
 
 test("service worker precaches one complete fresh shell before activation", () => {
@@ -165,15 +310,15 @@ test("seed data consumes the centralized storage data version", () => {
 });
 
 test("countdown scenes and timer sound cues resolve from the central registry", () => {
-  assert.equal(COUNTDOWN_VISUALS.lionBreathing, "lionBreathing");
-  assert.equal(getCountdownScene(COUNTDOWN_VISUALS.lionBreathing).stages.length, 4);
+  assert.deepEqual(Object.values(COUNTDOWN_VISUALS), ["journey", "trafficLight"]);
+  assert.equal(getCountdownScene(COUNTDOWN_VISUALS.trafficLight).background, "assets/illustrations/countdowns/traffic-light/background.webp");
 
   assert.equal(
     getTimerSoundCue(
-      { type: "countdown", visual: COUNTDOWN_VISUALS.lionBreathing, journeyId: "puppy-home" },
+      { type: "countdown", visual: COUNTDOWN_VISUALS.trafficLight, journeyId: "puppy-home" },
       SOUND.events.complete
     ),
-    SOUND.ids.lionComplete
+    SOUND.ids.defaultComplete
   );
   assert.equal(
     getTimerSoundCue(
@@ -189,17 +334,16 @@ test("countdown scenes and timer sound cues resolve from the central registry", 
 });
 
 test("layered journey scenes define valid arrival anchors", () => {
-  ["dinosaur-cave", "airplane-airport"].forEach((sceneId) => {
+  Object.keys(ASSETS.journeyScenes).forEach((sceneId) => {
     assert.doesNotThrow(() => assertJourneySceneContract(ASSETS.journeyScenes[sceneId], sceneId));
   });
 });
 
-test("journey completion cues are a friendly five-second sequence while cues stay brief", () => {
+test("journey completion cues have room for four gentle calls while openings stay brief", () => {
   const completionIds = [
     SOUND.ids.defaultComplete,
     SOUND.ids.dinosaurComplete,
-    SOUND.ids.airplaneComplete,
-    SOUND.ids.lionComplete
+    SOUND.ids.airplaneComplete
   ];
   completionIds.forEach((soundId) => {
     const duration = wavDurationMs(ASSETS.sounds[soundId]);
@@ -207,23 +351,42 @@ test("journey completion cues are a friendly five-second sequence while cues sta
     assert.ok(duration <= SOUND.durationMs.completionMax, `${soundId} too long`);
   });
 
-  [SOUND.ids.dinosaurStart, SOUND.ids.airplaneProgress, SOUND.ids.lionStageCalm].forEach((soundId) => {
+  [SOUND.ids.dinosaurStart, SOUND.ids.airplaneStart, SOUND.ids.airplaneProgress].forEach((soundId) => {
     assert.ok(wavDurationMs(ASSETS.sounds[soundId]) <= SOUND.durationMs.briefMax, soundId);
   });
 });
 
-test("adding time rearms only future lion stages after its visual progress moves back", () => {
-  assert.equal(rearmLionStageCue(2, 0.375), 0);
-  assert.equal(rearmLionStageCue(2, 0.125), -1);
-  assert.equal(rearmLionStageCue(1, 0.625), 1);
+test("Journey audio composition specifies four gentle completion calls and two clear opening calls", () => {
+  const generator = readProjectFile("tools/generate-journey-audio.mjs");
+  const completionIds = [
+    SOUND.ids.defaultComplete,
+    SOUND.ids.dinosaurComplete,
+    SOUND.ids.airplaneComplete
+  ];
+
+  assert.ok(SOUND.audioPlan, "audio plan is declared centrally");
+  assert.equal(SOUND.audioPlan.completion.calls, 4);
+  assert.equal(SOUND.audioPlan.completion.durationMs, 6700);
+  assert.equal(SOUND.audioPlan.dinosaurStart.calls, 2);
+  assert.equal(SOUND.audioPlan.airplaneStart.calls, 2);
+  assert.match(generator, /function addCompletionSequence\(/);
+  assert.match(generator, /index < SOUND\.audioPlan\.completion\.calls/);
+  assert.match(generator, /write\("assets\/sounds\/timers\/complete-friendly\.wav", SOUND\.audioPlan\.completion\.durationMs/);
+  assert.match(generator, /write\("assets\/sounds\/journeys\/dinosaur\/complete\.wav", SOUND\.audioPlan\.completion\.durationMs/);
+  assert.match(generator, /write\("assets\/sounds\/journeys\/airplane\/complete\.wav", SOUND\.audioPlan\.completion\.durationMs/);
+
+  completionIds.forEach((soundId) => {
+    const duration = wavDurationMs(ASSETS.sounds[soundId]);
+    assert.ok(duration >= SOUND.durationMs.completionMin, `${soundId} too short`);
+    assert.ok(duration <= SOUND.durationMs.completionMax, `${soundId} too long`);
+  });
 });
 
-test("completion fallbacks preserve the five-second audio contract", () => {
+test("completion fallbacks preserve the four-call audio contract", () => {
   [
     SOUND.ids.defaultComplete,
     SOUND.ids.dinosaurComplete,
-    SOUND.ids.airplaneComplete,
-    SOUND.ids.lionComplete
+    SOUND.ids.airplaneComplete
   ].forEach((soundId) => {
     const duration = getFallbackDurationMs(soundId);
     assert.ok(duration >= SOUND.durationMs.completionMin, `${soundId} fallback too short`);

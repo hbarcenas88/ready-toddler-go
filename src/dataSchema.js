@@ -18,6 +18,7 @@ import {
   JOURNEYS,
   ORIGINAL_ACTIVITIES
 } from "./seedData.js";
+import { ACTIVITY_VISUAL_FAMILIES, normalizeActivityAssetId } from "./assets.js";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i;
 const LANGUAGE_VALUES = new Set(["es", "en"]);
@@ -43,7 +44,8 @@ const SOUND_PREFERENCES = new Set([
   "default"
 ]);
 const ACTIVITY_ASSET_IDS = new Set([
-  ...ORIGINAL_ACTIVITIES.map((activity) => activity.assetId),
+  ...ACTIVITY_VISUAL_FAMILIES.map((family) => family.id),
+  "activity-generic",
   "activity-placeholder"
 ]);
 const ENABLED_THEMES = new Set(
@@ -198,7 +200,7 @@ function normalizeActivity(value) {
     phraseKey: "calmCountdown",
     finalKey: "timerDone",
     soundPreference: "default",
-    assetId: "activity-placeholder",
+    assetId: "activity-generic",
     type: "custom",
     isDefault: false
   };
@@ -222,7 +224,7 @@ function normalizeActivity(value) {
     phraseKey: safeId(value.phraseKey, fallback.phraseKey),
     finalKey: safeId(value.finalKey, fallback.finalKey),
     soundPreference: enumValue(value.soundPreference, SOUND_PREFERENCES, fallback.soundPreference),
-    assetId: enumValue(value.assetId, ACTIVITY_ASSET_IDS, fallback.assetId),
+    assetId: normalizeActivityAssetId(id, value.assetId),
     type: enumValue(value.type, ACTIVITY_TYPES, fallback.type),
     isDefault: Boolean(original)
   };
@@ -304,7 +306,9 @@ function normalizeActiveTimer(value, activityIds) {
 
   const activityId = nullableId(value.activityId);
   const journeyId = nullableEnum(value.journeyId, JOURNEY_IDS);
-  const visual = nullableEnum(value.visual, COUNTDOWN_VISUAL_VALUES);
+  const visual = value.visual === null
+    ? null
+    : enumValue(value.visual, COUNTDOWN_VISUAL_VALUES, COUNTDOWN_VISUALS.journey);
   if (type === TIMER_TYPES.activity && (!activityId || !activityIds.has(activityId))) return null;
   if (type === TIMER_TYPES.countdown && (!journeyId || !visual)) return null;
 

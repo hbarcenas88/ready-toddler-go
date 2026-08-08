@@ -3,7 +3,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-5);
+  margin-bottom: 0;
+  padding: var(--space-4);
+  background: var(--world-background);
 }
 
 .brand {
@@ -18,9 +20,12 @@
   height: 48px;
   place-items: center;
   border-radius: 18px;
-  background: linear-gradient(135deg, var(--color-sun), var(--color-primary));
+  background: var(--color-cobalt);
   box-shadow: var(--shadow-small);
-  font-size: 1.5rem;
+  color: #fff8e9;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 900;
 }
 
 .eyebrow {
@@ -36,6 +41,7 @@
 }
 
 .title {
+  font-family: var(--font-display);
   font-size: var(--font-size-xl);
 }
 
@@ -60,15 +66,17 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--color-foliage);
+  color: #fff8e9;
   box-shadow: var(--shadow-small);
   font-size: 1.2rem;
 }
 
 .primary-button {
   padding: 0 var(--space-5);
-  background: var(--color-primary);
+  background: var(--color-cobalt);
   box-shadow: var(--shadow-small);
+  color: #fff8e9;
   font-weight: 800;
 }
 
@@ -76,7 +84,7 @@
 .ghost-button,
 .danger-button {
   padding: 0 var(--space-4);
-  background: var(--color-surface);
+  background: var(--color-surface-warm);
   box-shadow: var(--shadow-small);
   font-weight: 700;
 }
@@ -107,10 +115,11 @@
 
 .card {
   padding: var(--space-5);
-  border: 1px solid rgba(255, 255, 255, 0.76);
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.84);
-  box-shadow: var(--shadow-soft);
+  border: 0;
+  border-block: 2px solid color-mix(in srgb, var(--color-foliage) 28%, transparent);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .soft-card {
@@ -205,27 +214,29 @@
   object-fit: contain;
 }
 
-.countdown-visual-thumbnail-traffic {
-  grid-auto-flow: column;
-  align-content: center;
-  justify-content: center;
-  gap: 4px;
-  background: var(--color-ink);
+.journey-gallery-scene {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.4;
+  overflow: hidden;
+  border-radius: calc(var(--radius-md) - 4px);
+  background: var(--color-surface-warm);
+  isolation: isolate;
 }
 
-.countdown-visual-thumbnail-traffic span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--color-sun);
+.countdown-visual-thumbnail.journey-gallery-scene {
+  height: 64px;
+  aspect-ratio: 1;
 }
 
-.countdown-visual-thumbnail-traffic span:first-child { background: var(--color-primary); }
-.countdown-visual-thumbnail-traffic span:last-child { background: var(--color-danger); }
+.journey-gallery-scene .journey-background {
+  height: 100%;
+}
 
-.countdown-visual-thumbnail-circle {
-  border: 8px solid var(--color-primary);
-  background: conic-gradient(var(--color-sun) 0.6turn, var(--color-surface-warm) 0);
+.journey-gallery-scene .journey-goal,
+.journey-gallery-scene .journey-character {
+  height: auto;
 }
 
 .countdown-visual-card-copy {
@@ -243,10 +254,28 @@
   line-height: 1.25;
 }
 
-.countdown-visual-card-lion {
-  border-color: color-mix(in srgb, var(--color-primary) 35%, white);
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-warm));
+.journey-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  border: 0;
+  padding: 0;
 }
+
+.journey-gallery-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 2px solid var(--color-surface-warm);
+  border-radius: var(--radius-md);
+  background: white;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+}
+
+.journey-gallery-card.is-selected { border-color: var(--color-primary); }
+.journey-gallery-card:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
 
 @media (max-width: 374px) {
   .countdown-visual-options { grid-template-columns: 1fr; }
